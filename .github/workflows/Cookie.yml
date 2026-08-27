@@ -1,5 +1,42 @@
+name: JioTV Stream URL Fetcher
 
-          git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          git config --local user.name "github-actions[bot]"
-          git add jtv_cook.json
-          git diff-index --quiet HEAD || (git commit -m "Auto Update JioTV Cookie" && git push)
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+  schedule:
+    - cron: '0 */5 * * *'   # ← runs every 5 hours
+
+jobs:
+  fetch-stream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+          cache: 'pip'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests
+
+      - name: Run JioTV script
+        id: run_script
+        run: |
+          python jiotv.py > output.json 2> error.log
+          echo "status=$?" >> $GITHUB_OUTPUT
+        continue-on-error: true
+
+      - name: Upload output artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jiotv-result
+          path: |
+            output.json
+            error.log
+          if-no-files-found: ignore
