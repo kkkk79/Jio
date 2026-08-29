@@ -1,0 +1,32 @@
+name: Update po.json from M3U
+
+on:
+  schedule:
+    - cron: '0 */3 * * *' # Har 3 ghanhte mein chalega
+  workflow_dispatch:
+
+jobs:
+  update-json:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Install Dependencies
+        run: pip install requests
+
+      - name: Run Update Script
+        run: python update_po.py
+
+      - name: Commit and Push changes
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add po.json
+          git diff-index --quiet HEAD || git commit -m "Auto-update po.json URLs from M3U"
+          git push
