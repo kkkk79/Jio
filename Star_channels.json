@@ -1,0 +1,262 @@
+[
+    {
+        "id": "625",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeBangla_BTS/WDVLive/index.mpd?__hdnea__=st=1787970159~exp=1787973759~acl=/bpk-tv/ZeeBangla_BTS/WDVLive/*~hmac=14aeef2c012e40e786203544f1ba2bcf86cf3d6d53b2cddd7f35157ca5fab50f"
+    },
+    {
+        "id": "1977",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeBanglaHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787967502~exp=1787971102~acl=/bpk-tv/ZeeBanglaHD_BTS/WDVLive/*~hmac=39495ad2370e4a647f0286138e0ccada578c1674b16be50fdae9c5f5083b19c7"
+    },
+    {
+        "id": "1745",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeBiskope_BTS/WDVLive/index.mpd?__hdnea__=st=1787970176~exp=1787973776~acl=/bpk-tv/ZeeBiskope_BTS/WDVLive/*~hmac=8b2b1097c625c75045638bb4f85cb1edc4746a589b8a155f1a158ab6c7a3c41d"
+    },
+    {
+        "id": "286",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/AnimalPlanetHDHin_BTS/WDVLive/index.mpd?__hdnea__=st=1787967058~exp=1787970658~acl=/bpk-tv/AnimalPlanetHDEng_BTS/WDVLive/*~hmac=5ba66e8c99f2bddfe65e85aba0604fe68ba63a417f28cada865316812525b6f3"
+    },
+    {
+        "id": "242",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Discovery_Channel_Eng_BTS/WDVLive/index.mpd?__hdnea__=st=1787969703~exp=1787973303~acl=/bpk-tv/Discovery_Channel_Eng_BTS/WDVLive/*~hmac=6f1d64d028285e514619bdf3ce711a2c2536da3c9eabd11d62f203ad565229dc"
+    },
+    {
+        "id": "463",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Discovery_HD_World_BTS/WDVLive/index.mpd?__hdnea__=st=1787969706~exp=1787973306~acl=/bpk-tv/DiscoveryHDEng_BTS/WDVLive/*~hmac=993d688ff3f85179cfa2edfd69124b4dbe4de1b3b1f0cfe58dbec1c98d4eb5a9"
+    },
+    {
+        "id": "146",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/History_HD_BTS/WDVLive/index.mpd?__hdnea__=st=1787967056~exp=1787970656~acl=/bpk-tv/History_HD_BTS/WDVLive/*~hmac=90c8e9bee4b9274ccb6bec907b6c07ee066cdff6dd3115024e0621d5232f42d5"
+    },
+    {
+        "id": "1332",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Nat_Geo_Wild_HD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970171~exp=1787973771~acl=/bpk-tv/Nat_Geo_Wild_HD_BTS/WDVLive/*~hmac=61e0199b18d34d5f5af0c65d45dd7a53672141add2f21588d2fdc1ceb33ee6f8"
+    },
+    {
+        "id": "164",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Travel_XP_HD_BTS/WDVLive/index.mpd?__hdnea__=st=1787969702~exp=1787973302~acl=/bpk-tv/Travel_XP_HD_BTS/WDVLive/*~hmac=b08550d481c16b5725de92bdf5d45d54652eef3ee57f009abdfba3da032b3700"
+    },
+    {
+        "id": "2757",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeZestHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970179~exp=1787973779~acl=/bpk-tv/ZeeZestHD_BTS/WDVLive/*~hmac=e200689c0573d450157d97fac58a5a638ba49deee3b2062eb59a78df72a043aa"
+    },
+    {
+        "id": "473",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeAnmol_BTS/WDVLive/index.mpd?__hdnea__=st=1787969707~exp=1787973307~acl=/bpk-tv/ZeeAnmol_BTS/WDVLive/*~hmac=efa06c5c91e8d7084eb305c972d861f9f60fbe0c4f51851f4cd14e08ce00b7bc"
+    },
+    {
+        "id": "1351",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTV_BTS/WDVLive/index.mpd?__hdnea__=st=1787970171~exp=1787973771~acl=/bpk-tv/ZeeTV_BTS/WDVLive/*~hmac=32a9d7b56e70e6514ff898e241b4c888f26a0c1344f4cafcb5a15e4f3472ea75"
+    },
+    {
+        "id": "167",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTVHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787969703~exp=1787973303~acl=/bpk-tv/ZeeTVHD_BTS/WDVLive/*~hmac=378a72aa2dd4447846f0ce54d32b4c94c876a2ced58418313605e6bd601a61d7"
+    },
+    {
+        "id": "821",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/SonyBBCEarthHin_BTS/WDVLive/index.mpd?__hdnea__=st=1787967178~exp=1787970778~acl=/bpk-tv/SonyBBCEarthHin_BTS/WDVLive/*~hmac=8063a271297233d60276e5c41c7a149f5327c130ca2a349c3b48b27e81959742"
+    },
+    {
+        "id": "689",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeKannada_BTS/WDVLive/index.mpd?__hdnea__=st=1787970161~exp=1787973761~acl=/bpk-tv/ZeeKannada_BTS/WDVLive/*~hmac=0fab4dff7158836e2dbff4e1f63d6e0a25209e259ad3a6b17b323365a66cec6a"
+    },
+    {
+        "id": "1362",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeKannadaHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970172~exp=1787973772~acl=/bpk-tv/ZeeKannadaHD_BTS/WDVLive/*~hmac=2b9ad8adda46dbc6b8ac0728ccb9c8d2cc86b419cd519c1c6247ae0a95dfacb2"
+    },
+    {
+        "id": "1746",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeePowerHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970176~exp=1787973776~acl=/bpk-tv/ZeePowerHD_BTS/WDVLive/*~hmac=a611ebbf889ead4c16b9a16d4a079c51e5c6e69e6bdf7a9307ecc7e483c691be"
+    },
+    {
+        "id": "562",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Travel_XP_BTS/WDVLive/index.mpd?__hdnea__=st=1787969712~exp=1787973312~acl=/bpk-tv/Travel_XP_BTS/WDVLive/*~hmac=d6674cfa45df3c37882a05017ee9cc172596134216af9099c7608c2d839924ff"
+    },
+    {
+        "id": "1641",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeKeralamHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970180~exp=1787973780~acl=/bpk-tv/ZeeKeralamHD_BTS/WDVLive/*~hmac=e8eece53b03dfcd03e599d998d5eb9f73d0c08eea8545e0471edbf8b2f6bbe1a"
+    },
+    {
+        "id": "445",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeMarathi_BTS/WDVLive/index.mpd?__hdnea__=st=1787969705~exp=1787973305~acl=/bpk-tv/ZeeMarathi_BTS/WDVLive/*~hmac=32bffd06d550a6d2f00e42734d1f047bfdc2ad072eaf954fdddb7e1353922058"
+    },
+    {
+        "id": "1360",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeMarathiHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970173~exp=1787973773~acl=/bpk-tv/ZeeMarathiHD_BTS/WDVLive/*~hmac=18c5495920f695288454b00b4614124b98b85641d7f2368be106b41e8f8e7abe"
+    },
+    {
+        "id": "153",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTalkies_BTS/WDVLive/index.mpd?__hdnea__=st=1787969701~exp=1787973301~acl=/bpk-tv/ZeeTalkies_BTS/WDVLive/*~hmac=02c61c1729b251ba81f321f44cb216ef1c4ad6f0091d50c7e17f569fcaa3a8fb"
+    },
+    {
+        "id": "1358",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTalkiesHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787967084~exp=1787970684~acl=/bpk-tv/ZeeTalkiesHD_BTS/WDVLive/*~hmac=278decb0a794ebd7ff606acddfad5cc43ddae426e1e620c0e29fac3241a930d4"
+    },
+    {
+        "id": "414",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeYuva_BTS/WDVLive/index.mpd?__hdnea__=st=1787967059~exp=1787970659~acl=/bpk-tv/ZeeYuva_BTS/WDVLive/*~hmac=bc5dfba6d9321ac95a2b3d7dae4ee15509c08f06562483107f4b45ffc4569eae"
+    },
+    {
+        "id": "488",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeAction_BTS/WDVLive/index.mpd?__hdnea__=st=1787969707~exp=1787973307~acl=/bpk-tv/ZeeAction_BTS/WDVLive/*~hmac=f13df41585a032e5421c4541fb6aca203814322268946e6e8453925ea7f372a8"
+    },
+    {
+        "id": "415",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeAnmolCinema_BTS/WDVLive/index.mpd?__hdnea__=st=1787969705~exp=1787973305~acl=/bpk-tv/ZeeAnmolCinema_BTS/WDVLive/*~hmac=199e1ad71384661b1e07ff82503beeb61b1223a46b00df018477231e8dab8b13"
+    },
+    {
+        "id": "2761",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeAnmolCinema2_BTS/WDVLive/index.mpd?__hdnea__=st=1787970179~exp=1787973779~acl=/bpk-tv/ZeeAnmolCinema2_BTS/WDVLive/*~hmac=8ecffebfdcbdf93e8ac2bd05635c52ad8940db6574fbac5f5232b5355420c637"
+    },
+    {
+        "id": "487",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeBollywood_BTS/WDVLive/index.mpd?__hdnea__=st=1787970151~exp=1787973751~acl=/bpk-tv/ZeeBollywood_BTS/WDVLive/*~hmac=c9c88fde0adeeb91c324d7d7a78ad9e9dfeab41ac253efd2cb6a5c45adf0d049"
+    },
+    {
+        "id": "484",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinema_BTS/WDVLive/index.mpd?__hdnea__=st=1787969707~exp=1787973307~acl=/bpk-tv/ZeeCinema_BTS/WDVLive/*~hmac=f87ae9157fe80772fc745370b7d40d03b82203624e69bc98cc81e4ff81869792"
+    },
+    {
+        "id": "165",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinemaHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787968811~exp=1787972411~acl=/bpk-tv/ZeeCinemaHD_BTS/WDVLive/*~hmac=21755f08193f670b2b8945a44a31bcb6cb78bbab14fb0303f917bc12e767f1fb"
+    },
+    {
+        "id": "1691",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeClassicSD_BTS/WDVLive/index.mpd?__hdnea__=st=1787969733~exp=1787973333~acl=/bpk-tv/ZeeClassicSD_BTS/WDVLive/*~hmac=f4541d2bf750b2012165bfd450972bf73a7abd61b442d89e42ed354840eb8e34"
+    },
+    {
+        "id": "504",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Zee_News_BTS/WDVLive/index.mpd?__hdnea__=st=1787969709~exp=1787973309~acl=/bpk-tv/Zee_News_BTS/WDVLive/*~hmac=d21ce183aabdfe2e125c485f7988ce1e55bd3d9340e24ee932a286390a5f6ccd"
+    },
+    {
+        "id": "1322",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/AndFlixHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787969728~exp=1787973328~acl=/bpk-tv/AndFlixHD_BTS/WDVLive/*~hmac=b34de086e3d0e68f87e05f54e7502336fe6374ad1d5a2f7666e46fed0c60d412"
+    },
+    {
+        "id": "1142",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_1_BTS/WDVLive/index.mpd?__hdnea__=st=1787951142~exp=1787972742~acl=/bpk-tv/Star_Sports_1_BTS/WDVLive/*~hmac=8efd39185fd431fdd07d9c0ff07a2700388012db3a1b499f4feebd9a74ecdcd8"
+    },
+    {
+        "id": "1106",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_HD1_BTS/WDVLive/index.mpd?__hdnea__=st=1787950958~exp=1787972558~acl=/bpk-tv/Star_Sports_HD1_BTS/WDVLive/*~hmac=10f78d3d69db51f6c48eefb372248bb2b01ffeb768355c6fc6bc1b500ab5b9c6"
+    },
+    {
+        "id": "362",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_1_Hindi_BTS/WDVLive/index.mpd?__hdnea__=st=1787951007~exp=1787972607~acl=/bpk-tv/Star_Sports_1_Hindi_BTS/WDVLive/*~hmac=99b4c1d24a6532f04e4fd6c423a6b778c3da9aae1922bf5dfed78b10a9b27b2b"
+    },
+    {
+        "id": "1108",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_HD1_Hindi_BTS/WDVLive/index.mpd?__hdnea__=st=1787951007~exp=1787972607~acl=/bpk-tv/Star_Sports_HD1_Hindi_BTS/WDVLive/*~hmac=3496f29753e8f0bcbf490ef055913ad20097dbf45a00497a4c71825a6e91005a"
+    },
+    {
+        "id": "1650",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_1_Kannada_BTS/WDVLive/index.mpd?__hdnea__=st=1787951076~exp=1787972676~acl=/bpk-tv/Star_Sports_1_Kannada_BTS/WDVLive/*~hmac=7fb01be2c04e0ffb692706777b7d9c548cce4e127514fdc627d55d18e92e2ace"
+    },
+    {
+        "id": "1124",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_1_Tamil_BTS/WDVLive/index.mpd?__hdnea__=st=1787969139~exp=1787990739~acl=/bpk-tv/Star_Sports_1_Tamil_BTS/WDVLive/*~hmac=dbc2b55d23f07e65ed8416ea5363ede56c421c8391fa180ad320391b2f11f140"
+    },
+    {
+        "id": "3277",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_1_Tamil_HD_BTS/output/index.mpd?__hdnea__=st=1787951013~exp=1787972613~acl=/bpk-tv/Star_Sports_1_Tamil_HD_BTS/WDVLive/*~hmac=978353af58b58747720950910c88765e58b403605a9a90566641623bf80cab42"
+    },
+    {
+        "id": "1651",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_1_Telugu_BTS/WDVLive/index.mpd?__hdnea__=st=1787951136~exp=1787972736~acl=/bpk-tv/Star_Sports_1_Telugu_BTS/WDVLive/*~hmac=5e274367d227886c7012798eac46fc8f9573595a440cf32c49bc42c004017afc"
+    },
+    {
+        "id": "3278",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_1_Telugu_HD_BTS/WDVLive/index.mpd?__hdnea__=st=1787951133~exp=1787972733~acl=/bpk-tv/Star_Sports_1_Telugu_HD_BTS/WDVLive/*~hmac=b852b27137dc40ce4bf92bf02ad148e1a141e2e15278432374320a83eac1234f"
+    },
+    {
+        "id": "1141",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_2_BTS/WDVLive/index.mpd?__hdnea__=st=1787951076~exp=1787972676~acl=/bpk-tv/Star_Sports_2_BTS/WDVLive/*~hmac=faa065e20c00dfa1001d5762a7232180f67f3c534553dbcb3e5622a11f2e9fda"
+    },
+    {
+        "id": "1109",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_HD2_BTS/WDVLive/index.mpd?__hdnea__=st=1787951007~exp=1787972607~acl=/bpk-tv/Star_Sports_HD2_BTS/WDVLive/*~hmac=dfb697f74af0b0dfe18da58260651b90bdcc133969b031d0dd37f43328b22800"
+    },
+    {
+        "id": "1985",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/StarSports2Hin_BTS/WDVLive/index.mpd?__hdnea__=st=1787951128~exp=1787972728~acl=/bpk-tv/StarSports2Hin_BTS/WDVLive/*~hmac=b6e9f179c1e106115f479e4e50a744ddf469452ad91e3de6b5baa65020cc048c"
+    },
+    {
+        "id": "1984",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/StarSportsHD2Hin_BTS/WDVLive/index.mpd?__hdnea__=st=1787951079~exp=1787972679~acl=/bpk-tv/StarSportsHD2Hin_BTS/WDVLive/*~hmac=3b858abc84a6027f9dfffa9c73b062fd738e1888170b779a1428922e0fa106a7"
+    },
+    {
+        "id": "1122",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_2_Kannada_BTS/WDVLive/index.mpd?__hdnea__=st=1787951010~exp=1787972610~acl=/bpk-tv/Star_Sports_2_Kannada_BTS/WDVLive/*~hmac=e57273cf6afef6315e609be7b00428eced077cb1ed61b52740e55079ba0470b2"
+    },
+    {
+        "id": "2853",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/StarSports2Tamil_BTS/WDVLive/index.mpd?__hdnea__=st=1787951079~exp=1787972679~acl=/bpk-tv/StarSports2Tamil_BTS/WDVLive/*~hmac=8355ee35da7fe36c2dd3fcc73aa538cfc1b8ea3bea23f8e23a70d7540f031009"
+    },
+    {
+        "id": "3273",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports2_Tamil_HD_BTS/WDVLive/index.mpd?__hdnea__=st=1787951010~exp=1787972610~acl=/bpk-tv/Star_Sports2_Tamil_HD_BTS/WDVLive/*~hmac=958305c14d96cc7bc76278f9270eeed6f73a7ee637f9b2bc9468e1fbbdeed543"
+    },
+    {
+        "id": "2852",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/StarSports2Telugu_BTS/WDVLive/index.mpd?__hdnea__=st=1787951040~exp=1787972640~acl=/bpk-tv/StarSports2Telugu_BTS/WDVLive/*~hmac=666f3f25495bb8837c0401ae7ee737ef99cfff00f604b0ba76a52bd6e516f807"
+    },
+    {
+        "id": "3274",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports2_Telugu_HD_BTS/WDVLive/index.mpd?__hdnea__=st=1787951013~exp=1787972613~acl=/bpk-tv/Star_Sports2_Telugu_HD_BTS/WDVLive/*~hmac=177755e74259a4ee8aaef6d7601a8b96478bc13ab1055bb835ea644a01f07472"
+    },
+    {
+        "id": "1389",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_3_BTS/WDVLive/index.mpd?__hdnea__=st=1787951076~exp=1787972676~acl=/bpk-tv/Star_Sports_3_BTS/WDVLive/*~hmac=a2f61e8534e79ab19191405a04b7bbb20100202284aececdb25763d4f083dba4"
+    },
+    {
+        "id": "1998",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/StarSportsKhel_BTS/WDVLive/index.mpd?__hdnea__=st=1787969254~exp=1787990854~acl=/bpk-tv/StarSportsKhel_BTS/WDVLive/*~hmac=3f7138f310403c64db20f50311b2293f278ccde79957efa4e170fd764222fc68"
+    },
+    {
+        "id": "1123",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_Select_1_BTS/WDVLive/index.mpd?__hdnea__=st=1787951010~exp=1787972610~acl=/bpk-tv/Star_Sports_Select_1_BTS/WDVLive/*~hmac=c686ffa347100e93615f3b0aa44ec39a6e00e357837219467b99a3cb000f3eb2"
+    },
+    {
+        "id": "460",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_Select_HD_1_BTS/WDVLive/index.mpd?__hdnea__=st=1787950896~exp=1787972496~acl=/bpk-tv/Star_Sports_Select_HD_1_BTS/WDVLive/*~hmac=8949167e3bc7f5db23a597d75c6c03ecb8f84f644fcbf2fc6300bacff06120ff"
+    },
+    {
+        "id": "1114",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_Select_2_BTS/WDVLive/index.mpd?__hdnea__=st=1787969185~exp=1787990785~acl=/bpk-tv/Star_Sports_Select_2_BTS/WDVLive/*~hmac=571525dc777a4e960fbc29839f8c1348e2076234c136dc5f86872b10f60ce2e8"
+    },
+    {
+        "id": "461",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Sports_Select_HD_2_BTS/WDVLive/index.mpd?__hdnea__=st=1787950958~exp=1787972558~acl=/bpk-tv/Star_Sports_Select_HD_2_BTS/WDVLive/*~hmac=f65085112b95deb72d51fd2b414b8d36dfab8864262ae91596688cbca49fc9be"
+    },
+    {
+        "id": "1319",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCafeHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787969727~exp=1787973327~acl=/bpk-tv/ZeeCafeHD_BTS/WDVLive/*~hmac=c4a221ae75ab2227c9a1924d068605a44b52f08c8cad2ea1a17c0187fee546c5"
+    },
+    {
+        "id": "628",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTamil_BTS/WDVLive/index.mpd?__hdnea__=st=1787970159~exp=1787973759~acl=/bpk-tv/ZeeTamil_BTS/WDVLive/*~hmac=3e70f2b43ef88aa79303bd4ba7766fa3f9dcefcf0faa5101e0ecded9d5eb13d7"
+    },
+    {
+        "id": "1356",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTamilHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970171~exp=1787973771~acl=/bpk-tv/ZeeTamilHD_BTS/WDVLive/*~hmac=55af195382887c1b04b4a4fd86a610ff318d25285a013153b8a0594f985dd3c1"
+    },
+    {
+        "id": "3051",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeThiraiHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970181~exp=1787973781~acl=/bpk-tv/ZeeThiraiHD_BTS/WDVLive/*~hmac=8e3bbf762613717ce8f877aaa1dc90816418fb0b458f0ca2098ee8f2d68db76d"
+    },
+    {
+        "id": "413",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinemalu_BTS/WDVLive/index.mpd?__hdnea__=st=1787970147~exp=1787973747~acl=/bpk-tv/ZeeCinemalu_BTS/WDVLive/*~hmac=4fdf56f9382ecae38ffd1f21a86f186c1a3b4f48c08b55f06323d8d79a0d6abe"
+    },
+    {
+        "id": "1363",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeCinemaluHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970173~exp=1787973773~acl=/bpk-tv/ZeeCinemaluHD_BTS/WDVLive/*~hmac=74945835865a68c2619b5c8d932188b13bc3fd99823ef4f112064c7ba9ea66bf"
+    },
+    {
+        "id": "638",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTelugu_BTS/WDVLive/index.mpd?__hdnea__=st=1787970164~exp=1787973764~acl=/bpk-tv/ZeeTelugu_BTS/WDVLive/*~hmac=bdb9e9e6156b1f51946e6c767506fef9853d979be4b9fb5f9b6af1c09bd31c20"
+    },
+    {
+        "id": "1354",
+        "url": "https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTeluguHD_BTS/WDVLive/index.mpd?__hdnea__=st=1787970171~exp=1787973771~acl=/bpk-tv/ZeeTeluguHD_BTS/WDVLive/*~hmac=1600bf86a4dbeed226375c9cf47763afb38832a26f3fbe21940cc70589196185"
+    }
+]
