@@ -1,0 +1,63 @@
+name: Convert JSON to M3U
+
+on:
+  schedule:
+    # Har 6 ghante me auto-run hoga (Aap timing change kar sakte hain)
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # Direct manually run karne ke liye
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+
+      - name: Fetch JSON and Convert to M3U
+        run: |
+          python -c '
+          import urllib.request
+          import json
+
+          url = "https://raw.githubusercontent.com/vijay-iptv/JSON/refs/heads/main/jiotvplus.json"
+          req = urllib.request.urlopen(url)
+          data = json.loads(req.read().decode("utf-8"))
+
+          m3u_content = "#EXTM3U\n"
+
+          for channel in data:
+              name = channel.get("channel_name", "Unknown")
+              logo = channel.get("channel_logo", "")
+              genre = channel.get("channel_genre", "")
+              lang = channel.get("language", "")
+              ch_id = channel.get("channel_id", "")
+              stream_url = channel.get("channel_url", "")
+              license_key = channel.get("license_key", "")
+
+              # M3U Metadata Header
+              m3u_content += f'\n#EXTINF:-1 tvg-id="{ch_id}" tvg-name="{name}" tvg-logo="{logo}" group-title="{genre}",{name}\n'
+              
+              # DRM / License Key Handling (Kodi/IPTV Player Standard)
+              if license_key:
+                  m3u_content += f'#KODIPROP:inputstream.adaptive.license_type=clearkey\n'
+                  m3u_content += f'#KODIPROP:inputstream.adaptive.license_key={license_key}\n'
+
+              # Stream URL
+              m3u_content += f'{stream_url}\n'
+
+          with open("playlist.m3u", "w", encoding="utf-8") as f:
+              f.write(m3u_content)
+          '
+
+      - name: Commit and Push M3U File
+        run: |
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "github-actions[bot]@users.noreply.github.com"
+          git add playlist.m3u
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto updated playlist.m3u" && git push)
