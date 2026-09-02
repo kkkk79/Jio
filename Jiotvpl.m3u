@@ -1,5 +1,6 @@
 #EXTM3U
-#EXTINF:-1 tvg-id="1119" tvg-name="Star Gold Select.in" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/Star_Gold_Select.png" group-title="Movies", Star Gold Select
-#KODIPROP:inputstream.adaptive.license_type=widevine
-#KODIPROP:inputstream.adaptive.license_key=09706397be655eb6a26c6ba99b65e6d5:acb1ebe04e2a29fe098d532d7a506846
-https://jiotvpllive.cdn.jio.com/bpk-tv/Star_Gold_Select_BTS/WDVLive/index.mpd?__hdnea__=st=1785583825~exp=1785605425~acl=/bpk-tv/Star_Gold_Select_BTS/WDVLive/*~hmac=7558f488adc420bcc5012138d79767dbcb593f7e832d2c117bd38db0cc73366d
+#EXTINF:-1 tvg-id="1477" group-title="Movies" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/ColorsCineplexHD.png",Colors Cineplex HD
+#KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha
+#KODIPROP:inputstream.adaptive.license_key=https://tv.media.jio.com/catchupproxy?provider=reliance
+#EXTVLCOPT:http-user-agent=plaYtv/7.1.3 (Linux;Android 13) ygx/69.1 ExoPlayerLib/824.0
+https://jiotvmblive.cdn.jio.com/bpk-tv/ColorsCineplexHD_MOB/WDVLive/index.mpd?__hdnea__=st=1788333671~exp=1788420071~acl=/*~hmac=4425db67be1ab5f2fa0fd6095c58275f3761b2b9d81084f0cd45525bc2637c2e
