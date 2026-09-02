@@ -1,0 +1,5 @@
+#EXTM3U
+
+#EXTINF:-1 tvg-id="SonyMAX" tvg-name="Sony Max HD" tvg-logo="https://jiotv.catchup.cdn.jio.com/openfile/logo/SonyMAX_MOB.png" group-title="Entertainment", Sony Max HD
+#EXT-X-KEY:METHOD=AES-128,URI="data:text/plain;base64,OfpanA7oVuK26K8AXb/Krw=="
+https://jiotvioslive.cdn.jio.com/bpk-tv/ColorsCineplexHD_MOB/Fallback/ColorsCineplexHD_MOB-audio_33636_hin=33600-video=301200-447082407.ts?__hdnea__=st=1788333671~exp=1788420071~acl=/*~hmac=4425db67be1ab5f2fa0fd6095c58275f3761b2b9d81084f0cd45525bc2637c2e
