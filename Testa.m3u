@@ -1,16 +1,8 @@
 #EXTM3U
-#EXT-X-VERSION:7
-#EXT-X-MEDIA-SEQUENCE:447086015
-#EXT-X-INDEPENDENT-SEGMENTS
-#EXT-X-TARGETDURATION:6
-#EXT-X-KEY:METHOD=AES-128,URI="data:text/plain;base64,OfpanA7oVuK26K8AXb/Krw=="
-#EXTINF:4, no desc
-https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086015.ts
-#EXTINF:4, no desc
-https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086016.ts
-#EXTINF:4, no desc
-https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086017.ts
-#EXTINF:4, no desc
-https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086018.ts
-#EXTINF:4, no desc
-https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086019.ts
+
+#EXTINF:-1 tvg-id="SonyMAX" group-title="Movies", Sony MAX
+#KODIPROP:inputstream=inputstream.adaptive
+#KODIPROP:inputstream.adaptive.manifest_type=hls
+#KODIPROP:inputstream.adaptive.license_type=clearkey
+#KODIPROP:inputstream.adaptive.license_key=data:text/plain;base64,OfpanA7oVuK26K8AXb/Krw==
+https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600.m3u8?__hdnea__=st=1788344118~exp=1788430518~acl=/*~hmac=787304c0cd025725861f86c684664c0392c72a044447da16d2945732b5077a1e
