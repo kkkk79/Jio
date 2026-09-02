@@ -1,0 +1,16 @@
+#EXTM3U
+#EXT-X-VERSION:7
+#EXT-X-MEDIA-SEQUENCE:447086015
+#EXT-X-INDEPENDENT-SEGMENTS
+#EXT-X-TARGETDURATION:6
+#EXT-X-KEY:METHOD=AES-128,URI="data:text/plain;base64,OfpanA7oVuK26K8AXb/Krw=="
+#EXTINF:4, no desc
+https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086015.ts
+#EXTINF:4, no desc
+https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086016.ts
+#EXTINF:4, no desc
+https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086017.ts
+#EXTINF:4, no desc
+https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086018.ts
+#EXTINF:4, no desc
+https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086019.ts
