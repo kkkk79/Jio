@@ -1,8 +1,7 @@
 #EXTM3U
 
-#EXTINF:-1 tvg-id="SonyMAX" group-title="Movies", Sony MAX
-#KODIPROP:inputstream=inputstream.adaptive
-#KODIPROP:inputstream.adaptive.manifest_type=hls
+#EXTINF:-1 tvg-id="156" group-title="Movies" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/Star_Gold_HD.png",Star Gold HD
 #KODIPROP:inputstream.adaptive.license_type=clearkey
-#KODIPROP:inputstream.adaptive.license_key=data:text/plain;base64,OfpanA7oVuK26K8AXb/Krw==
-https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600.m3u8?__hdnea__=st=1788344118~exp=1788430518~acl=/*~hmac=787304c0cd025725861f86c684664c0392c72a044447da16d2945732b5077a1e
+#KODIPROP:inputstream.adaptive.license_key=39b5c756c18355d9978fe6c6311b4891:3aaa7efc64f9b81b91512d1af2c56e3c
+#EXTVLCOPT:http-user-agent=plaYtv/7.1.3 (Linux;Android 13) ygx/69.1 ExoPlayerLib/824.0
+https://jiotvmblive.cdn.jio.com/bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd?__hdnea__=st=1788417396~exp=1788503796~acl=/bpk-tv/Star_Gold_HD_MOB/WDVLive/*~hmac=a93647763a2841cb56eec839237c90bed5270bcd6ad750ff4af9282a02c55dff
