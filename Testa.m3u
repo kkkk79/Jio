@@ -2,4 +2,4 @@
 #EXTINF:-1 tvg-id="143" tvg-name="CNBC TV18 Prime" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/CNBCTV18Prime.png" group-title="English",CNBC TV18 Prime
 #KODIPROP:inputstream.adaptive.license_type=clearkey
 #KODIPROP:inputstream.adaptive.license_key=eb19113c11ce5cfb80c89696765a0187:b2797ce5e403ee22d8e36c6d5f2b6630
-https://jiotvbpkmob.cdn.jio.com/bpk-tv/CNBCTV18Prime_MOB/WDVLive/index.mpd?__hdnea__=st=1788680574~exp=1788766974~acl=/*~hmac=cfc59ed559e09ae69c950a6af9a20be18a80d4aa74cd3abece87fc061b2716ef
+https://jiotvmblive.cdn.jio.com/bpk-tv/CNBCTV18Prime_MOB/WDVLive/index.mpd?__hdnea__=st=1788680574~exp=1788766974~acl=/*~hmac=cfc59ed559e09ae69c950a6af9a20be18a80d4aa74cd3abece87fc061b2716ef
