@@ -4,11 +4,11 @@
 #KODIPROP:inputstream.adaptive.license_key=ec7ad3786d9e5efa9e0c4aeb3e58c7b7:907509ccae7e68b30ae75b5d09fe60ef
 #EXTVLCOPT:http-user-agent=plaYtv/7.1.3 (Linux;Android 13) ygx/824.1 ExoPlayerLib/824.0
 #EXTHTTP:{"cookie":"__hdnea__=st=1789096248~exp=1789182648~acl=/*~hmac=c2d87f7b2c9aa1992533679fe41dc897d9229da0f6207c58f5ee9ebfa5d0ea91"}
-https://jiotvioslive.cdn.jio.com//bpk-tv/Star_Gold_HD_MOB/output/index.mpd
+https://jiotvioslive.cdn.jio.com//bpk-tv/Star_Gold_HD_MOB/WDVLive/index.mpd
 
 #EXTINF:-1 tvg-id="1560" group-title="Devotional" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/35mm.png",35mm
 #KODIPROP:inputstream.adaptive.license_type=clearkey
 #KODIPROP:inputstream.adaptive.license_key=5cc698e733345ffb998651421b9e75a0:569d9cee2cf9397d2d33eb2d6aaf43df
 #EXTVLCOPT:http-user-agent=plaYtv/7.1.3 (Linux;Android 13) ygx/824.1 ExoPlayerLib/824.0
 #EXTHTTP:{"cookie":"__hdnea__=st=1789096248~exp=1789182648~acl=/*~hmac=c2d87f7b2c9aa1992533679fe41dc897d9229da0f6207c58f5ee9ebfa5d0ea91"}
-https://jiotvioslive.cdn.jio.com//bpk-tv/35mm_MOB/output/index.mpd
+https://jiotvioslive.cdn.jio.com//bpk-tv/35mm_MOB/WDVLive/index.mpd
