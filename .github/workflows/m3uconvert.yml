@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'hot'
+  workflow_dispatch: # Isse "Run workflow" ka button aa jayega Actions tab me
 
 permissions:
   contents: write
