@@ -1,8 +1,6 @@
 #EXTM3U
 
-#EXTINF:-1 tvg-id="demo.channel" tvg-name="Demo HD" tvg-logo="https://example.com/logo.png" group-title="Entertainment", Demo HD Channel
+#EXTINF:-1 tvg-name="JioHotstar By @Premium Plug X" tvg-logo="https://img1.hotstarext.com/image/upload/f_auto/sources/r1/cms/prod/470/1783938260470-h" group-title="Sports", JioHotstar By @Premium Plug X
 #KODIPROP:inputstream=inputstream.adaptive
-#KODIPROP:inputstream.adaptive.manifest_type=hls
-#KODIPROP:inputstream.adaptive.license_type=clearkey
-#KODIPROP:inputstream.adaptive.license_key=31323334353637383930616263646566
-https://jiotvioslive.cdn.jio.com/bpk-tv/SonyMAX_MOB/Fallback/SonyMAX_MOB-audio_98834_hin=98800-video=2293600-447086016.ts?__hdnea__=st=1788344118~exp=1788430518~acl=/*~hmac=787304c0cd025725861f86c684664c0392c72a044447da16d2945732b5077a1e
+#KODIPROP:inputstream.adaptive.manifest_type=mpd
+https://livetv.hotstar.com/mp1/gec-india-1540074047/22c4e4fc4e8c4a1897019c4c6ad698c2/index.mpd?|cookie=hdntl=exp=1789831277~acl=%252f%2A~id=1dcb53f1abb05e9f638469625b99cfd5~data=hdntl~hmac=0a5bcfa69d6faa19e51cd722950631356a0b547199af6dd34d2a646fbcdf8044;hdnea=st=1789744776~exp=1789745376~acl=%2Fmp1%2Fgec-india-1540074047%2F22c4e4fc4e8c4a1897019c4c6ad698c2%2F%2A~data=ip=vVS0TY4scasrkHpavbQ1MM-userid=6hutDTJcyEFKdkGEL7flGvT7DzAChwUIoD7BGYBtxq1E-did=Acvlu3OpCb3I6zgjA7VDwl1Mhj6gf1F33SIagwZlG6mk-cc=in-bl=jhs-sp=HotstarBundle-ctype=live_tv-de=6-pl=web-ap=26.08.27.0-ut=paid-~hmac=2d289af623b5a0b1ac8af6f6dda580b71dcb53f1abb05e9f638469625b99cfd5&referer=https://www.hotstar.com/&origin=https://www.hotstar.com&user-agent=Hotstar;in.startv.hotstar.dplus.tv/26.05.10.2 (Android/14; androidtv)
