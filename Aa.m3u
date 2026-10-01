@@ -1,15 +1,13 @@
 #EXTM3U
 
-#EXTINF:-1 tvg-id="143243" tvg-name="SET HD" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/Sony_HD.png" group-title="Entertainment",SET HD
-#KODIPROP:inputstream=inputstream.adaptive
+#EXTINF:-1 tvg-id="143243" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/Sony_HD.png" group-title="Entertainment",SET HD
+#KODIPROP:inputstream.adaptive.license_type=clearkey
+#KODIPROP:inputstream.adaptive.license_key={"keys":[{"kty":"oct","k":"_zgWCVDgn1bgXbfQi6il-A","kid":"8_hGCVDgn1bgXbfQi6il-A"}],"type":"temporary"}
 #KODIPROP:inputstream.adaptive.manifest_type=mpd
-#KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
-#KODIPROP:inputstream.adaptive.license_key=f3f8460950e09f56e05db7d08ba8a5f9:ff3815704185bf23bee595c3639e2e46
 https://sundirectgo-live.pc.cdn.bitgravity.com/hd517/dth.mpd
 
-#EXTINF:-1 tvg-id="143295" tvg-name="Zee Yuva" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/ZeeYuva.png" group-title="Marathi",Zee Yuva
-#KODIPROP:inputstream=inputstream.adaptive
+#EXTINF:-1 tvg-id="143295" tvg-logo="https://jiotv.catchup.cdn.jio.com/dare_images/images/ZeeYuva.png" group-title="Marathi",Zee Yuva
+#KODIPROP:inputstream.adaptive.license_type=clearkey
+#KODIPROP:inputstream.adaptive.license_key={"keys":[{"kty":"oct","k":"zQIpCVTI5lvplW8kJK-riA","kid":"fi0JLVRp9NzB-UWn97mK-g"}],"type":"temporary"}
 #KODIPROP:inputstream.adaptive.manifest_type=mpd
-#KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
-#KODIPROP:inputstream.adaptive.license_key=7e2d092d5469f4dcc1f945a7f7b98afa:cd02290954c8e65be956f2424afab88e
 https://sundirectgo-live.pc.cdn.bitgravity.com/src688/dth.mpd
