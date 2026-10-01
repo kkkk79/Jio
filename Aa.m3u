@@ -12,6 +12,6 @@ https://sundirectgo-live.pc.cdn.bitgravity.com/svchd19/dth.mpd
 #KODIPROP:inputstream=inputstream.adaptive
 #KODIPROP:inputstream.adaptive.manifest_type=mpd
 #KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha
-#KODIPROP:inputstream.adaptive.license_key=https://api.sundirectgo.in/licenseproxy/v3/nagravisionDRMProxy
+#KODIPROP:inputstream.adaptive.license_key=https://api.sundirectgo.in/licenseproxy/v3/nagravisionDRMProxy?provider=sundirectgo
 https://sundirectgo-live.pc.cdn.bitgravity.com/svchd19/dth.mpd
 
