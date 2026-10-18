@@ -1,15 +1,12 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Pallycon Widevine Key Extractor v12 (Auto-Repair JSON)
-──────────────────────────────────────────────────────
-1. fw.json ko padhta hai (Syntax errors ko khud theek karta hai).
+Pallycon Widevine Key Extractor v13 (Fixed Root Structure)
+──────────────────────────────────────────────────────────
+1. fw.json ko padhta hai (Syntax aur Root Structure dono theek karta hai).
 2. User ko list dikhata hai.
 3. Pallycon se Keys extract karta hai.
 4. Keys ko wapas usi fw.json me save karta hai.
-
-Usage:
-  python pallycon_json.py
 """
 import sys, os, re, base64, json, time
 if sys.platform == "win32":
@@ -61,13 +58,11 @@ def load_json_safely(filepath):
         text = f.read()
     
     try:
-        # 1. Try standard JSON parse
         return json.loads(text)
     except json.JSONDecodeError as e:
         print(f"\n{C_Y}⚠️  JSON Syntax Error detected: {e}{C_0}")
         print(f"{C_C}→{C_0} Auto-fixing the JSON file, please wait...")
         
-        # 2. Try 'json_repair' library (Best for missing brackets/commas)
         try:
             import json_repair
             data = json_repair.loads(text)
@@ -81,14 +76,11 @@ def load_json_safely(filepath):
         except ImportError:
             pass
             
-        # 3. Fallback: Simple Regex Repairs (if json_repair not installed)
         print(f"{C_Y}!{C_0} 'json_repair' not installed. Using basic regex fallback...")
-        text = re.sub(r"'([^']*)'", r'"\1"', text)                   # Single to double quotes
-        text = re.sub(r'([\{\,]\s*)([a-zA-Z0-9_]+)(\s*:)', r'\1"\2"\3', text) # Unquoted keys
-        text = re.sub(r',\s*\}', '}', text)                          # Trailing commas in dict
-        text = re.sub(r',\s*\]', ']', text)                          # Trailing commas in list
-        text = re.sub(r'\}\s*\{', '}, {', text)                      # Missing commas
-        text = re.sub(r'("\w+"\s*:\s*)\{\s*\{', r'\1[ {', text)      # "CAT": { { -> "CAT": [ {
+        text = re.sub(r"'([^']*)'", r'"\1"', text)
+        text = re.sub(r'([\{\,]\s*)([a-zA-Z0-9_]+)(\s*:)', r'\1"\2"\3', text)
+        text = re.sub(r',\s*\}', '}', text)
+        text = re.sub(r',\s*\]', ']', text)
         
         try:
             data = json.loads(text)
@@ -98,7 +90,6 @@ def load_json_safely(filepath):
             return data
         except json.JSONDecodeError as e2:
             print(f"{C_R}✗{C_0} Auto-repair failed. Manual fix required.")
-            print(f"{C_D}Error details: {e2}{C_0}")
             print(f"{C_Y}Tip:{C_0} Run: pip install json_repair")
             return None
 
@@ -294,7 +285,7 @@ def extract_keys(mpd_url, content_id, cdm):
 def main():
     print(f"""
  {C_BG}╔══════════════════════════════════════════════════════════╗
- ║   PALLYCON WIDEVINE  —  JSON AUTO-REPAIR  v12           ║
+ ║   PALLYCON WIDEVINE  —  JSON AUTO-REPAIR  v13           ║
  ╚══════════════════════════════════════════════════════════╝{C_0}
 """)
     json_path = Path("fw.json")
@@ -306,10 +297,18 @@ def main():
     if not data:
         return
 
+    # ── FIX: Agar json_repair ne root ko List bana diya hai, toh wapas Dict me daalein ──
+    if isinstance(data, list):
+        warn("JSON was repaired as a flat list. Wrapping it into 'ENTERTAINMENT' category.")
+        data = {"ENTERTAINMENT": data}
+    
+    if not isinstance(data, dict):
+        err("JSON format completely invalid. Expected a list or dictionary.")
+        return
+
     # Flatten channels
     channel_list = []
     for category, channels in data.items():
-        # Auto-fix single dictionary instead of list
         if isinstance(channels, dict):
             channels = [channels]
             data[category] = channels
@@ -385,7 +384,6 @@ def main():
             for k in keys:
                 print(f"      {C_G}→{C_0} {k}")
             
-            # JSON Update
             t["data_ref"]["keys"] = keys
             success_count += 1
         else:
