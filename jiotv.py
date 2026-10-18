@@ -24,17 +24,15 @@ def main():
     print("[*] Genres fetch kar rahe hain...")
     g_data = fetch("GET", "/apiv2/channels/genre")
     genres = {g["id"]: g["name"] for g in g_data.get("response_object", [])}
-    print(f"[+] {len(genres)} genres mile: {genres}")
 
     print("[*] Subgenres fetch kar rahe hain...")
     sg_data = fetch("GET", "/apiv2/channels/subgenre")
     subgenres = {s["id"]: s["name"] for s in sg_data.get("response_object", [])}
-    print(f"[+] {len(subgenres)} subgenres mile: {subgenres}")
 
     print("[*] Channel list fetch kar rahe hain...")
     ch_data = fetch("POST", "/apiv2/channels/list")
     channels = ch_data.get("response_object", [])
-    print(f"[+] {len(channels)} channels mile")
+    print(f"[+] {len(channels)} channels mile\n")
 
     result = {}
     for ch in channels:
@@ -64,16 +62,27 @@ def main():
         for sg in result[g]:
             result[g][sg].sort(key=lambda x: x.get("channel_number", 9999))
 
+    # JSON save
     with open("channels_genre.json", "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
-    print("[+] Saved: channels_genre.json")
+    print("[+] Saved: channels_genre.json\n")
 
-    print("\n[*] Genre Summary:")
-    for g, sgs in result.items():
+    # Print with channel names
+    for g_name, sgs in result.items():
         total = sum(len(v) for v in sgs.values())
-        print(f"  {g} → {total} channels")
-        for sg, chs in sgs.items():
-            print(f"    └─ {sg} → {len(chs)} channels")
+        print(f"\n{'='*50}")
+        print(f"  {g_name} → {total} channels")
+        print(f"{'='*50}")
+        for sg_name, chs in sgs.items():
+            print(f"\n  [{sg_name}] → {len(chs)} channels")
+            print(f"  {'-'*40}")
+            for ch in chs:
+                num   = str(ch.get("channel_number", "?")).rjust(3)
+                title = ch.get("title", "Unknown")
+                enc   = "🔒" if ch.get("encryption") == 1 else "🔓"
+                price = ch.get("price", 0)
+                price_str = f"₹{price}" if price else "FREE"
+                print(f"  {num} | {enc} | {title:<35} | {price_str}")
 
 if __name__ == "__main__":
     main()
