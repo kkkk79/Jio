@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Pallycon Widevine Key Extractor v13 (Fixed Root Structure)
-──────────────────────────────────────────────────────────
-1. fw.json ko padhta hai (Syntax aur Root Structure dono theek karta hai).
-2. User ko list dikhata hai.
-3. Pallycon se Keys extract karta hai.
-4. Keys ko wapas usi fw.json me save karta hai.
+Pallycon Widevine Key Extractor v14 (Fixed Hex Output)
+──────────────────────────────────────────────────────
 """
 import sys, os, re, base64, json, time
 if sys.platform == "win32":
@@ -51,6 +47,15 @@ DEFAULT_APP_VERSION  = "2.1"
 DEFAULT_API_LEVEL    = "28"
 
 # ═══════════════════════════════════════════════════════════════════
+# HELPERS (FIXED HEX)
+# ═══════════════════════════════════════════════════════════════════
+def to_hex(v):
+    if v is None: return ""
+    if isinstance(v, (bytes, bytearray)): 
+        return v.hex()
+    return str(v).replace("-", "").lower()
+
+# ═══════════════════════════════════════════════════════════════════
 # JSON AUTO-REPAIR LOADER
 # ═══════════════════════════════════════════════════════════════════
 def load_json_safely(filepath):
@@ -68,7 +73,6 @@ def load_json_safely(filepath):
             data = json_repair.loads(text)
             print(f"{C_G}✓{C_0} Successfully repaired using 'json_repair'!")
             
-            # Overwrite the broken fw.json with a clean, valid JSON
             with open(filepath, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)
             print(f"{C_G}✓{C_0} Clean JSON saved back to '{filepath}'.")
@@ -272,10 +276,14 @@ def extract_keys(mpd_url, content_id, cdm):
         for k in all_keys:
             try: kt = k.type.name
             except Exception: kt = str(k.type)
+            
+            # Filter Content/Operator keys
             if "CONTENT" in kt.upper() or "OPERATOR" not in kt.upper():
-                kid = k.kid.hex if isinstance(k.kid, (bytes, bytearray)) else str(k.kid).replace("-", "").lower()
-                key = k.key.hex if isinstance(k.key, (bytes, bytearray)) else str(k.key)
-                if kid and key: results.append(f"{kid}:{key}")
+                # Yahan Fix kiya gaya hai (to_hex use karke)
+                kid = to_hex(k.kid)
+                key = to_hex(k.key)
+                if kid and key: 
+                    results.append(f"{kid}:{key}")
         return results, "Success"
     except Exception as e:
         return None, f"Extraction Error: {e}"
@@ -285,7 +293,7 @@ def extract_keys(mpd_url, content_id, cdm):
 def main():
     print(f"""
  {C_BG}╔══════════════════════════════════════════════════════════╗
- ║   PALLYCON WIDEVINE  —  JSON AUTO-REPAIR  v13           ║
+ ║   PALLYCON WIDEVINE  —  JSON AUTO-REPAIR  v14           ║
  ╚══════════════════════════════════════════════════════════╝{C_0}
 """)
     json_path = Path("fw.json")
@@ -297,7 +305,7 @@ def main():
     if not data:
         return
 
-    # ── FIX: Agar json_repair ne root ko List bana diya hai, toh wapas Dict me daalein ──
+    # Root fix (List to Dict)
     if isinstance(data, list):
         warn("JSON was repaired as a flat list. Wrapping it into 'ENTERTAINMENT' category.")
         data = {"ENTERTAINMENT": data}
