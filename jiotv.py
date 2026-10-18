@@ -12,39 +12,34 @@ HEADERS = {
     "User-Agent":      "okhttp/4.9.2",
     "Connection":      "Keep-Alive",
     "Accept-Encoding": "gzip",
+    "Content-Length":  "0",
 }
 
-def fetch(method, path, **kwargs):
+def fetch(method, path):
     url = f"{BASE_URL}{path}"
-    r = requests.request(method, url, headers=HEADERS,
-                         timeout=15, verify=False, **kwargs)
+    r = requests.request(method, url, headers=HEADERS, timeout=15, verify=False)
     return r.json()
 
 def main():
-    # Step 1: Genres
     print("[*] Genres fetch kar rahe hain...")
     g_data = fetch("GET", "/apiv2/channels/genre")
     genres = {g["id"]: g["name"] for g in g_data.get("response_object", [])}
     print(f"[+] {len(genres)} genres mile: {genres}")
 
-    # Step 2: Subgenres
     print("[*] Subgenres fetch kar rahe hain...")
     sg_data = fetch("GET", "/apiv2/channels/subgenre")
     subgenres = {s["id"]: s["name"] for s in sg_data.get("response_object", [])}
     print(f"[+] {len(subgenres)} subgenres mile: {subgenres}")
 
-    # Step 3: Channels
     print("[*] Channel list fetch kar rahe hain...")
-    ch_data = fetch("POST", "/apiv2/channels/list",
-                    headers={**HEADERS, "Content-Length": "0"})
+    ch_data = fetch("POST", "/apiv2/channels/list")
     channels = ch_data.get("response_object", [])
     print(f"[+] {len(channels)} channels mile")
 
-    # Step 4: Genre wise group karo
     result = {}
     for ch in channels:
-        g_id  = ch.get("genre_id")
-        sg_id = ch.get("subgenre_id")
+        g_id    = ch.get("genre_id")
+        sg_id   = ch.get("subgenre_id")
         g_name  = genres.get(g_id, f"Genre_{g_id}")
         sg_name = subgenres.get(sg_id, f"Subgenre_{sg_id}")
 
@@ -65,17 +60,14 @@ def main():
             "price":          ch.get("price"),
         })
 
-    # Channel number se sort
     for g in result:
         for sg in result[g]:
             result[g][sg].sort(key=lambda x: x.get("channel_number", 9999))
 
-    # Save JSON
     with open("channels_genre.json", "w", encoding="utf-8") as f:
         json.dump(result, f, ensure_ascii=False, indent=2)
     print("[+] Saved: channels_genre.json")
 
-    # Summary print
     print("\n[*] Genre Summary:")
     for g, sgs in result.items():
         total = sum(len(v) for v in sgs.values())
