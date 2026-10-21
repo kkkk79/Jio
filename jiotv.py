@@ -1,88 +1,57 @@
+import argparse
 import requests
-import json
-import urllib3
-
-urllib3.disable_warnings()
-
-BASE_URL   = "http://fwlivetvapp.netplus.co.in:8080"
-AUTH_TOKEN = "auth=L293ENi8GS0P+9V2pa6kvSP6jEe+YUsHFVlSup1OrZ7dxHnXL+cR/DavMIujFLOSf7KYZzlvQUy0yuYNFA3pGQEA/VfSdUOvJAbmCORcME2hw1pwxXcF9pTTsOnOrwYqcrGpzWXk0p23eGJglLFQTQK1TQJQDo02TX4QOH5UwRvO3EpaBVs916u7sDNWMByJ2PbXIgMGeTViBkExIub47Gj8ejvC3TgiaUhxre8UdZDe4klI9b8bvWUG44kpPtsYK46fy2/4rHeTjfqVoXRyzA=="
-
-HEADERS = {
-    "auth":            AUTH_TOKEN,
-    "User-Agent":      "okhttp/4.9.2",
-    "Connection":      "Keep-Alive",
-    "Accept-Encoding": "gzip",
-    "Content-Length":  "0",
-}
-
-def fetch(method, path):
-    url = f"{BASE_URL}{path}"
-    r = requests.request(method, url, headers=HEADERS, timeout=15, verify=False)
-    return r.json()
+import sys
 
 def main():
-    print("[*] Genres fetch kar rahe hain...")
-    g_data = fetch("GET", "/apiv2/channels/genre")
-    genres = {g["id"]: g["name"] for g in g_data.get("response_object", [])}
+    # Command line se token receive karein
+    parser = argparse.ArgumentParser(description="Hotstar API Call with User Token")
+    parser.add_argument("--token", required=True, help="x-hs-usertoken value")
+    args = parser.parse_args()
 
-    print("[*] Subgenres fetch kar rahe hain...")
-    sg_data = fetch("GET", "/apiv2/channels/subgenre")
-    subgenres = {s["id"]: s["name"] for s in sg_data.get("response_object", [])}
+    # Aapka diya gaya URL
+    url = "https://apix.hotstar.com/v2/pages/watch?client_capabilities=%7B%22package%22%3A%5B%22dash%22%2C%22hls%22%5D%2C%22container%22%3A%5B%22fmp4%22%2C%22ts%22%2C%22fmp4br%22%5D%2C%22ads%22%3A%5B%22non_ssai%22%2C%22ssai%22%5D%2C%22audio_channel%22%3A%5B%22stereo%22%5D%2C%22audio_codec%22%3A%5B%22aac%22%5D%2C%22encryption%22%3A%5B%22plain%22%2C%22widevine%22%5D%2C%22video_codec%22%3A%5B%22h264%22%2C%22h265%22%2C%22vp9%22%5D%2C%22video_codec_non_secure%22%3A%5B%22h264%22%2C%22h265%22%2C%22vp9%22%5D%2C%22ladder%22%3A%5B%22phone%22%2C%22tv%22%5D%2C%22resolution%22%3A%5B%22sd%22%2C%22hd%22%2C%22fhd%22%5D%2C%22dynamic_range%22%3A%5B%22sdr%22%5D%7D&drm_parameters=%7B%22widevine_security_level%22%3A%5B%22HW_SECURE_DECODE%22%2C%22HW_SECURE_ALL%22%5D%2C%22hdcp_version%22%3A%5B%22HDCP_NO_DIGITAL_OUTPUT%22%5D%7D&content_id=1540068307&epg_id=1540068307&lang=hin&filters=journey_type%253Dembedded_player&request_features=consent_supported"
 
-    print("[*] Channel list fetch kar rahe hain...")
-    ch_data = fetch("POST", "/apiv2/channels/list")
-    channels = ch_data.get("response_object", [])
-    print(f"[+] {len(channels)} channels mile\n")
+    # Aapke diye gaye headers (token command line se aa raha hai)
+    headers = {
+        "host": "apix.hotstar.com",
+        "x-hs-platform": "android",
+        "x-hs-request-id": "2016acc5-be94-4133-8a47-b7a6ec57172e",
+        "x-hs-client": "platform:android;app_id:com.ryzmedia.tatasky;app_version:502.0;os:Android;os_version:13;schema_version:0.0.1683;brand:OPPO;model:CPH2223;tenant:media-sdk;partner_id:tataplay;media_sdk_version:1.2.3",
+        "x-country-code": "in",
+        "x-hs-device-id": "0660abd70e5c88ae",
+        "accept-language": "eng",
+        "x-hs-accept-language": "eng",
+        "app_name": "Android",
+        "x-hs-schema-version": "0.0.1683",
+        "x-hs-usertoken": args.token,  # <-- Token yahan command line se inject ho raha hai
+        "user-agent": "Hotstar;in.startv.hotstartvonly/26.03.10.1.4422 (Android/9)",
+        "x-hs-is-retry": "false",
+        "content-type": "application/x-protobuf",
+        "accept-encoding": "gzip",
+    }
 
-    result = {}
-    for ch in channels:
-        g_id    = ch.get("genre_id")
-        sg_id   = ch.get("subgenre_id")
-        g_name  = genres.get(g_id, f"Genre_{g_id}")
-        sg_name = subgenres.get(sg_id, f"Subgenre_{sg_id}")
+    try:
+        # API request bhejein
+        response = requests.get(url, headers=headers, timeout=30)
+        
+        print(f"Status Code: {response.status_code}")
+        print(f"Response Headers: {response.headers}")
+        
+        # Protobuf response ko binary format mein handle karein
+        # response.text ke bajaye response.content use karein
+        if response.ok:
+            print("Success! Response received.")
+            # Yahan aap response.content ko process kar sakte hain
+            # Ya usse file mein save kar sakte hain:
+            # with open("response.bin", "wb") as f:
+            #     f.write(response.content)
+        else:
+            print("Request failed. Response content:")
+            print(response.text)  # Error case mein text print karna theek hai
 
-        if g_name not in result:
-            result[g_name] = {}
-        if sg_name not in result[g_name]:
-            result[g_name][sg_name] = []
-
-        result[g_name][sg_name].append({
-            "id":             ch.get("id"),
-            "channel_number": ch.get("channel_number"),
-            "title":          ch.get("title"),
-            "icon_url":       ch.get("icon_url"),
-            "stream_url":     ch.get("stream_url"),
-            "encryption_url": ch.get("encryption_url"),
-            "drm_platform":   ch.get("drm_platform"),
-            "encryption":     ch.get("encryption"),
-            "price":          ch.get("price"),
-        })
-
-    for g in result:
-        for sg in result[g]:
-            result[g][sg].sort(key=lambda x: x.get("channel_number", 9999))
-
-    # JSON save
-    with open("channels_genre.json", "w", encoding="utf-8") as f:
-        json.dump(result, f, ensure_ascii=False, indent=2)
-    print("[+] Saved: channels_genre.json\n")
-
-    # Print with channel names
-    for g_name, sgs in result.items():
-        total = sum(len(v) for v in sgs.values())
-        print(f"\n{'='*50}")
-        print(f"  {g_name} → {total} channels")
-        print(f"{'='*50}")
-        for sg_name, chs in sgs.items():
-            print(f"\n  [{sg_name}] → {len(chs)} channels")
-            print(f"  {'-'*40}")
-            for ch in chs:
-                num   = str(ch.get("channel_number", "?")).rjust(3)
-                title = ch.get("title", "Unknown")
-                enc   = "🔒" if ch.get("encryption") == 1 else "🔓"
-                price = ch.get("price", 0)
-                price_str = f"₹{price}" if price else "FREE"
-                print(f"  {num} | {enc} | {title:<35} | {price_str}")
+    except requests.exceptions.RequestException as e:
+        print(f"Request error: {e}", file=sys.stderr)
+        sys.exit(1)
 
 if __name__ == "__main__":
     main()
