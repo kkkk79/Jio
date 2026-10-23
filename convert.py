@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """
-Tata Play / ExpressPlay (Irdeto) Widevine Key Extractor  v4
-──────────────────────────────────────────────────────────
+Sony / ExpressPlay (Irdeto) Widevine Key Extractor  v4
+──────────────────────────────────────────────────────
 Flow:
   1. Fetch MPD (with cookie if provided)
   2. Look for <cenc:pssh> in MPD XML → use it if present
@@ -10,10 +10,10 @@ Flow:
   5. Parse & print ClearKey (JSON + mp4decrypt + KID:KEY)
 
 Usage:
-  python tataplay_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>"
-  python tataplay_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --wvd device.wvd
-  python tataplay_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --cookie "__hdnea__=..."
-  python tataplay_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --session-id 83a25beee1317224
+  python sony_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>"
+  python sony_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --wvd device.wvd
+  python sony_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --cookie "__hdnea__=..."
+  python sony_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --session-id 83a25beee1317224
 """
 import sys, os, re, base64, json, time, argparse
 if sys.platform == "win32":
@@ -288,7 +288,7 @@ def b64url(h):
 def run(mpd_url, license_url, wvd=None, cookie=None, session_id=DEFAULT_SESSION_ID):
     print(f"""
  {C_BG}╔══════════════════════════════════════════════════════════╗
- ║   TATA PLAY / EXPRESS PLAY  —  WIDEVINE KEY EXTRACTOR    ║
+ ║   SONY / EXPRESS PLAY  —  WIDEVINE KEY EXTRACTOR         ║
  ║   PSSH: MPD first → audio segment fallback               ║
  ╚══════════════════════════════════════════════════════════╝{C_0}
 """)
@@ -403,7 +403,7 @@ def run(mpd_url, license_url, wvd=None, cookie=None, session_id=DEFAULT_SESSION_
         lines = [f"{k}:{v}" for k, v, _ in content]
         for ln in lines: print(f"  {C_W}{ln}{C_0}")
 
-        out = Path("tataplay_keys.txt")
+        out = Path("sony_keys.txt")
         out.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(f"\n  {C_G}✓ Saved: {out.resolve()}{C_0}\n")
         sep()
@@ -414,7 +414,7 @@ def run(mpd_url, license_url, wvd=None, cookie=None, session_id=DEFAULT_SESSION_
 
 def main():
     p = argparse.ArgumentParser(
-        description="Tata Play / ExpressPlay Widevine Extractor (MPD PSSH → segment fallback)")
+        description="Sony / ExpressPlay Widevine Extractor (MPD PSSH → segment fallback)")
     p.add_argument("--mpd", "-m", required=True, help="MPD URL")
     p.add_argument("--license", "-l", required=True, help="License server URL (full, with query)")
     p.add_argument("--wvd", help="Path to .wvd device file")
