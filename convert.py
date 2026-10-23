@@ -1,450 +1,429 @@
-import asyncio
-import httpx
-import json
-import base64
-import re
-import os
+# -*- coding: utf-8 -*-
+"""
+Tata Play / ExpressPlay (Irdeto) Widevine Key Extractor  v4
+──────────────────────────────────────────────────────────
+Flow:
+  1. Fetch MPD (with cookie if provided)
+  2. Look for <cenc:pssh> in MPD XML → use it if present
+  3. Else → download FIRST audio media segment, scrape 'pssh' box, rebuild clean WV PSSH
+  4. Build WVD challenge → POST to license server with fixed ExpressPlay headers
+  5. Parse & print ClearKey (JSON + mp4decrypt + KID:KEY)
 
-# ─── OPPO device profile ──────────────────────────────────────────────────────
+Usage:
+  python tataplay_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>"
+  python tataplay_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --wvd device.wvd
+  python tataplay_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --cookie "__hdnea__=..."
+  python tataplay_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" --session-id 83a25beee1317224
+"""
+import sys, os, re, base64, json, time, argparse
+if sys.platform == "win32":
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-DEVICE_ID     = "5d4ea872-7d2b-40b4-9835-cc2d5cfd37c3"
-DEVICE_NAME   = "OP4F11L1"
-DEVICE_MODEL  = "CPH2223"
-DEVICE_MFR    = "OPPO"
-DEVICE_BRAND  = "OPPO"
-DEVICE_OS     = "13"
-APP_DEVICE_ID = "6a113481-f524-4f58-a5e4-50ea5749b435"
-M3U_FILE      = "zee.m3u"
+import requests, urllib3
+import xml.etree.ElementTree as ET
+urllib3.disable_warnings()
+from pywidevine import Cdm
+from pywidevine.device import Device, DeviceTypes
+from pywidevine.pssh import PSSH
+from pathlib import Path
 
-# ─── DD Token ─────────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════
+# COLORS
+# ═══════════════════════════════════════════════════════════════════
+C_R="\033[91m"; C_G="\033[92m"; C_Y="\033[93m"; C_C="\033[96m"
+C_W="\033[97m"; C_D="\033[90m"; C_0="\033[0m"
+C_BG="\033[1;92m"; C_BY="\033[1;93m"
 
-dd_payload = {
-    "schema_version": "1",
-    "os_name": "Android OS",
-    "os_version": DEVICE_OS,
-    "platform_name": "android",
-    "platform_version": "33",
-    "device_name": f"{DEVICE_MFR}{DEVICE_MODEL}",
-    "app_device_id": APP_DEVICE_ID,
-    "app_name": "android_app",
-    "app_version": "39.61.0",
-    "player_capabilities": {
-        "audio_channel": ["STEREO"],
-        "video_codec": ["H264"],
-        "container": ["FMP4", "MATROSKA", "TS", "WEBM"],
-        "package": ["DASH", "HLS", "MSS"],
-        "resolution": ["SD", "HD", "FHD"],
-        "dynamic_range": ["SDR"]
-    },
-    "security_capabilities": {
-        "encryption": ["WIDEVINE_AES_CBCS", "WIDEVINE_AES_CTR"],
-        "widevine_security_level": ["L1"],
-        "hdcp_version": ["HDCP-2.3"]
+def ok(m,d=""):   print(f"  {C_G}✓{C_0}  {m}  {C_D}{d}{C_0}")
+def info(m,d=""): print(f"  {C_C}→{C_0}  {m}  {C_D}{d}{C_0}")
+def warn(m,d=""): print(f"  {C_Y}!{C_0}  {m}  {C_D}{d}{C_0}")
+def err(m,d=""):  print(f"  {C_R}✗{C_0}  {m}  {C_D}{d}{C_0}")
+def sep():        print(f"  {C_D}{'═'*66}{C_0}")
+
+WV_SYS_ID = bytes.fromhex("edef8ba979d64acea3c827dcd51d21ed")
+MPD_NS = "{urn:mpeg:dash:schema:mpd:2011}"
+DEFAULT_SESSION_ID = "83a25beee1317224"
+
+# ═══════════════════════════════════════════════════════════════════
+# HEADERS — License server (ExpressPlay / Irdeto)
+# ═══════════════════════════════════════════════════════════════════
+def build_license_headers(license_url, cookie=None, session_id=DEFAULT_SESSION_ID):
+    """
+    Exact working header set for the license POST:
+      host:                  <from URL>
+      x-playback-session-id: <session id>
+      content-type:          application/octet-stream
+      user-agent:            (empty)
+      accept-encoding:       gzip
+    content-length is auto-set by requests from len(challenge).
+    """
+    from urllib.parse import urlparse
+    host = urlparse(license_url).netloc
+    h = {
+        "host":                  host,
+        "x-playback-session-id": session_id,
+        "content-type":          "application/octet-stream",
+        "user-agent":            "",
+        "accept-encoding":       "gzip",
     }
-}
+    if cookie:
+        h["Cookie"] = cookie
+    return h
 
-DD_TOKEN = base64.b64encode(
-    json.dumps(dd_payload, separators=(",", ":")).encode()
-).decode()
+# Headers for MPD / segment fetch
+USER_AGENT_WEB = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                  "AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/146.0.0.0 Safari/537.36 Edg/146.0.0.0")
 
-ESK_RAW = f"{DEVICE_ID}__HOBNPuy7H3T5meJJAfyLkJlHaX2dXeEB__1790933073"
-ESK     = base64.b64encode(ESK_RAW.encode()).decode()
+def segment_headers(cookie=None):
+    h = {
+        "accept":     "*/*",
+        "User-Agent": USER_AGENT_WEB,
+    }
+    if cookie:
+        h["Cookie"] = cookie
+    return h
 
-# ─── Shared headers ───────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════
+# PSSH / KID EXTRACTION — WORKING LOGIC
+# ═══════════════════════════════════════════════════════════════════
+def format_kid(kid_hex):
+    if not kid_hex or len(kid_hex) < 32:
+        return None
+    return (f"{kid_hex[0:8]}-{kid_hex[8:12]}-{kid_hex[12:16]}-"
+            f"{kid_hex[16:20]}-{kid_hex[20:32]}")
 
-DEVICE_HEADERS = {
-    "app-name": "ZEE5",
-    "app-version": "39.61.0",
-    "app-version-code": "204312616",
-    "app-build-type": "release",
-    "app-signature-sha1": "22:3C:73:66:3F:2C:8C:78:E9:49:BD:47:3B:B2:52:C0:5D:9A:29:17",
-    "app-identifier": "com.graymatrix.did",
-    "device-name": DEVICE_NAME,
-    "device-model": DEVICE_MODEL,
-    "device-manufacturer": DEVICE_MFR,
-    "device-brand": DEVICE_BRAND,
-    "device-os-version": DEVICE_OS,
-    "device-platform": "android_mobile",
-    "device-rooted": "false",
-    "device-identifier": DEVICE_ID,
-    "x-z5-appplatform": "mobile_android",
-    "x-z5-appversion": "39.61.0",
-    "g_id": "754f0e8e-b476-456f-99dc-255afcfd5ade",
-    "accept-encoding": "gzip",
-}
-
-USER_AGENT = f"Dalvik/2.1.0 (Linux; U; Android {DEVICE_OS}; {DEVICE_MODEL} Build/TP1A.220905.001)"
-
-# ─── Pretty print helpers ─────────────────────────────────────────────────────
-
-def dump_json(label: str, data, max_len: int = 100000):
-    """Pretty-print any JSON-serializable object with a label."""
-    print(f"\n{'═'*60}")
-    print(f"  {label}")
-    print(f"{'═'*60}")
-    try:
-        text = json.dumps(data, indent=2, ensure_ascii=False)
-        if len(text) > max_len:
-            print(text[:max_len])
-            print(f"\n... [truncated, total {len(text)} chars]")
-        else:
-            print(text)
-    except Exception:
-        print(repr(data))
-    print(f"{'═'*60}\n")
-
-
-def dump_text(label: str, text: str, max_len: int = 5000):
-    print(f"\n{'═'*60}")
-    print(f"  {label}")
-    print(f"{'═'*60}")
-    print(text[:max_len] if len(text) > max_len else text)
-    print(f"{'═'*60}\n")
-
-# ─── URL path → content type map ──────────────────────────────────────────────
-
-URL_PATH_TYPE_MAP = {
-    "channels":  "Live Channel",
-    "movies":    "Movie",
-    "tvshows":   "TV Show",
-    "episode":   "Episode",
-    "kids":      "Kids Content",
-    "music":     "Music Video",
-    "originals": "ZEE5 Original",
-    "sports":    "Sports",
-    "webseries": "Web Series",
-}
-
-CHANNEL_TYPES = {"Live Channel"}
-
-# ─── Extract content ID + type ────────────────────────────────────────────────
-
-def extract_content_id(user_input: str) -> tuple[str, str]:
-    user_input = user_input.strip()
-
-    if re.match(r'^\d+-\d+-[\w]+$', user_input):
-        parts = user_input.split('-')
-        if len(parts) >= 2 and parts[1] in ('6', '9'):
-            return user_input, "Live Channel"
-        return user_input, "Content"
-
-    try:
-        parts        = user_input.rstrip('/').split('/')
-        content_id   = parts[-1].split('?')[0].split('#')[0]
-        path_seg     = parts[3].lower() if len(parts) > 3 else ""
-        content_type = URL_PATH_TYPE_MAP.get(path_seg, "Content")
-        return content_id, content_type
-    except (IndexError, AttributeError):
-        return user_input.strip(), "Content"
-
-# ─── Auth (with full response dumps) ──────────────────────────────────────────
-
-async def authenticate(client):
-    # Step 1 — appconfig
-    print("\n[AUTH 1/3] GET https://launchapi.zee5.com/appconfig")
-    r1 = await client.get(
-        "https://launchapi.zee5.com/appconfig",
-        params={
-            "country": "IN", "state": "PB",
-            "platform_name": "android_app",
-            "lang": "en", "version": "1"
-        },
-        headers={
-            **DEVICE_HEADERS,
-            "host": "launchapi.zee5.com",
-            "user-agent": "okhttp/5.3.2"
-        }
-    )
-    print(f"[AUTH 1/3] status={r1.status_code}")
-    r1.raise_for_status()
-    appconfig_json = r1.json()
-    dump_json("AUTH 1/3 RESPONSE — launchapi/appconfig", appconfig_json)
-    platform_token = appconfig_json["platform_token"]["token"]
-    print(f"[AUTH 1/3] platform_token = {platform_token[:40]}...")
-
-    # Step 2 — useraction
-    print("\n[AUTH 2/3] POST https://useraction.zee5.com/user/")
-    r2 = await client.post(
-        "https://useraction.zee5.com/user/",
-        headers={
-            **DEVICE_HEADERS,
-            "host": "useraction.zee5.com",
-            "content-type": "application/json; charset=UTF-8",
-            "authorization": f"Bearer {platform_token}",
-            "user-agent": "okhttp/5.3.2",
-        },
-        json={"user": {"apikey": "6BAE650FFC9A3CAA61CE54D", "aid": DEVICE_ID}}
-    )
-    print(f"[AUTH 2/3] status={r2.status_code}")
-    r2.raise_for_status()
-    useraction_json = r2.json()
-    dump_json("AUTH 2/3 RESPONSE — useraction/user", useraction_json)
-    guest_token = useraction_json["guest_user"]
-    print(f"[AUTH 2/3] guest_token = {guest_token[:40]}...")
-
-    # Step 3 — guestUserRegistration
-    print("\n[AUTH 3/3] POST https://auth.zee5.com/v1/user/guestUserRegistration")
-    r3 = await client.post(
-        "https://auth.zee5.com/v1/user/guestUserRegistration",
-        headers={
-            **DEVICE_HEADERS,
-            "host": "auth.zee5.com",
-            "x-access-token": platform_token,
-            "x-dd-token": DD_TOKEN,
-            "x-z5-guest-token": guest_token,
-            "device_id": DEVICE_ID,
-            "esk": ESK,
-            "content-type": "application/json; charset=utf-8",
-            "user-agent": "okhttp/5.3.2",
-        },
-        json={"guestToken": guest_token}
-    )
-    print(f"[AUTH 3/3] status={r3.status_code}")
-    try:
-        reg_json = r3.json()
-        dump_json("AUTH 3/3 RESPONSE — guestUserRegistration", reg_json)
-    except Exception:
-        dump_text("AUTH 3/3 RESPONSE (raw text)", r3.text)
-    r3.raise_for_status()
-
-    return platform_token, guest_token
-
-# ─── Core playback fetch (full response dump) ─────────────────────────────────
-
-async def get_playback(client, platform_token, guest_token, content_id,
-                       content_type="Content",
-                       verbose: bool = True,
-                       dump_max_len: int = 100_000):
-    id_param = "channel_id" if content_type in CHANNEL_TYPES else "content_id"
-
-    params = {
-        id_param:                     content_id,
-        "device_id":                  DEVICE_ID,
-        "ppid":                       guest_token,
-        "brand":                      DEVICE_BRAND,
-        "model":                      DEVICE_MODEL,
-        "check_parental_control":     "false",
-        "platform_name":              "android_mobile",
-        "country":                    "IN",
-        "translation":                "en",
-        "user_language":              "hi%2Cen%2Cpa",
-        "is_latest":                  "0",
-        "is_marketing":               "0",
-        "state":                      "PB",
-        "app_version":                "39.61.0",
-        "version":                    "15",
-        "dl":                         "false",
-        "is_kids_profile":            "false",
-        "preferred_ranked_languages": "hi"
+def extract_kid_from_bytes(data, source):
+    """Hex search 'pssh' → read box → rebuild clean WV PSSH."""
+    hex_content = data.hex()
+    off = hex_content.find("70737368")  # "pssh"
+    if off == -1:
+        return None
+    hdr_size = int(hex_content[off - 8:off], 16)
+    pssh_hex = hex_content[off - 8: off - 8 + hdr_size * 2]
+    if len(pssh_hex) < 100:
+        return None
+    kid_hex = pssh_hex[68:68 + 32]  # KID at byte 34
+    new_pssh_hex = ("0000003270737368" "00000000"
+                    "edef8ba979d64acea3c827dcd51d21ed"
+                    "000000121210" + kid_hex)
+    return {
+        "pssh":     base64.b64encode(bytes.fromhex(new_pssh_hex)).decode(),
+        "kid":      format_kid(kid_hex),
+        "kid_hex":  kid_hex,
+        "source":   source,
     }
 
-    req_headers = {
-        **DEVICE_HEADERS,
-        "host":             "spapi.zee5.com",
-        "accept":           "application/json",
-        "content-type":     "application/json",
-        "x-access-token":   platform_token,
-        "x-z5-guest-token": guest_token,
-        "user-agent":       USER_AGENT,
-    }
+def extract_pssh_kid(mpd_content, mpd_url, cookie=None):
+    """Returns dict {pssh, kid, kid_hex, source} or None."""
 
-    req_body = {
-        "x-access-token":   platform_token,
-        "x-dd-token":       DD_TOKEN,
-        "X-Z5-Guest-Token": guest_token
-    }
+    # 1) Direct PSSH in MPD?
+    m = re.search(r'<cenc:pssh[^>]*>([^<]+)</cenc:pssh>', mpd_content)
+    if m:
+        k = re.search(r'cenc:default_KID="([^"]+)"', mpd_content)
+        kid = k.group(1).replace('-', '') if k else None
+        ok("PSSH found directly in MPD")
+        return {"pssh": m.group(1).strip(), "kid": format_kid(kid),
+                "kid_hex": kid, "source": "MPD"}
 
-    print(f"\n[PLAYBACK] POST https://spapi.zee5.com/singlePlayback/v2/getDetails/secure")
-    print(f"[PLAYBACK] param: {id_param}={content_id}")
+    info("No PSSH in MPD — falling back to audio media segment...")
 
-    r = await client.post(
-        "https://spapi.zee5.com/singlePlayback/v2/getDetails/secure",
-        params=params,
-        headers=req_headers,
-        json=req_body
-    )
-    print(f"[PLAYBACK] status={r.status_code}")
-
-    # ── Response dump (JSON ya raw) ──
-    if verbose:
-        try:
-            data = r.json()
-            dump_json(
-                "PLAYBACK RESPONSE — singlePlayback/getDetails/secure",
-                data,
-                max_len=dump_max_len
-            )
-        except Exception:
-            dump_text(
-                "PLAYBACK RESPONSE (raw text)",
-                r.text,
-                max_len=dump_max_len
-            )
-            r.raise_for_status()
-            raise
+    if "?" in mpd_url:
+        base_path, query = mpd_url.split("?", 1)
     else:
-        data = r.json()
-
-    r.raise_for_status()
-    return data
-
-# ─── Print summary (short) ────────────────────────────────────────────────────
-
-def print_summary(data, content_type="Content"):
-    asset  = data.get("assetDetails", {})
-    key_os = data.get("keyOsDetails", {})
-    vid    = asset.get("video_url", {})
-
-    hls = key_os.get("hls_token") or vid.get("m3u8") or "N/A"
-    mpd = vid.get("mpd") or "N/A"
-    nl  = key_os.get("nl") or "N/A"
-
-    print(f"\n{'─'*40}")
-    print(f"Type        : {content_type}")
-    print(f"Title       : {asset.get('title', 'N/A')}")
-    print(f"Content ID  : {asset.get('id', 'N/A')}")
-    print(f"DRM         : {'Yes' if asset.get('is_drm') else 'No'}")
-    print(f"DRM Key ID  : {asset.get('drm_key_id', 'N/A')}")
-    print(f"Age Rating  : {asset.get('age_rating', 'N/A')}")
-    print(f"Duration    : {asset.get('duration', 'N/A')} sec")
-    print(f"Language    : {asset.get('languages', 'N/A')}")
-    print(f"{'─'*40}")
-    print(f"HLS URL     : {hls}")
-    print(f"MPD URL     : {mpd}")
-    print(f"NL Token    : {nl}")
-    print(f"License TTL : {key_os.get('licenseDuration', 'N/A')} sec")
-    print(f"Playback TTL: {key_os.get('playbackDuration', 'N/A')} sec")
-    print(f"{'─'*40}")
-
-# ─── Function 1: M3U refresh ──────────────────────────────────────────────────
-
-async def refresh_m3u(client, platform_token, guest_token):
-    if not os.path.exists(M3U_FILE):
-        print(f"ERR: {M3U_FILE} nahi mila.")
-        return
-
-    with open(M3U_FILE, "r", encoding="utf-8") as f:
-        content = f.read()
-
-    pattern = re.compile(
-        r'#EXTINF:[^\n]+tvg-id="([^"]+)"[^\n]*\n'
-        r'(?:#EXTVLCOPT:[^\n]+\n)?'
-        r'([^\n]+)',
-        re.MULTILINE
-    )
-
-    matches = [(m.group(1), m.group(2).strip()) for m in pattern.finditer(content)]
-    sem = asyncio.Semaphore(10)
-
-    async def fetch_one(tvg_id, old_url):
-        async with sem:
-            try:
-                parts = tvg_id.split('-')
-                ctype = "Live Channel" if (len(parts) >= 2 and parts[1] in ('6', '9')) else "Content"
-                data    = await get_playback(
-                    client, platform_token, guest_token,
-                    tvg_id, ctype,
-                    verbose=False             # M3U refresh ke waqt full dump skip
-                )
-                key_os  = data.get("keyOsDetails", {})
-                vid     = data.get("assetDetails", {}).get("video_url", {})
-                new_url = key_os.get("hls_token") or vid.get("m3u8") or ""
-                if new_url:
-                    print(f"OK   {tvg_id}")
-                    return old_url, new_url
-                print(f"SKIP {tvg_id}: URL nahi mili")
-                return None
-            except Exception as e:
-                print(f"ERR  {tvg_id}: {e}")
-                return None
-
-    results = await asyncio.gather(*[fetch_one(tid, url) for tid, url in matches])
-
-    updated = content
-    for r in results:
-        if r:
-            old_url, new_url = r
-            updated = updated.replace(old_url, new_url)
-
-    out_path = os.path.splitext(M3U_FILE)[0] + "_updated.m3u"
-    with open(out_path, "w", encoding="utf-8") as f:
-        f.write(updated)
-    print(f"\nSaved: {out_path}")
-
-# ─── Function 2: Universal fetch ──────────────────────────────────────────────
-
-async def fetch_universal(client, platform_token, guest_token, user_input):
-    content_id, content_type = extract_content_id(user_input)
-
-    if not content_id:
-        print("ERR: ID nikaal nahi paya.")
-        return
-
-    print(f"Content ID  : {content_id}")
-    print(f"Detected    : {content_type}")
-    print(f"Param used  : {'channel_id' if content_type in CHANNEL_TYPES else 'content_id'}")
+        base_path, query = mpd_url, ""
+    base_dir = base_path.rsplit("/", 1)[0]
 
     try:
-        data = await get_playback(
-            client, platform_token, guest_token,
-            content_id, content_type,
-            verbose=True,
-            dump_max_len=10_000_000       # ← full response, effectively no truncation
-        )
-
-        # Extra safety: guarantee full JSON print even if dump_json hit its cap
-        full_text = json.dumps(data, indent=2, ensure_ascii=False)
-        print(f"\n[PLAYBACK] Full response size: {len(full_text):,} chars")
-
-        print_summary(data, content_type)
-
-        save = input("Response JSON save karo? (y/n): ").strip().lower()
-        if save == "y":
-            out_file = f"{content_id}_response.json"
-            with open(out_file, "w", encoding="utf-8") as f:
-                f.write(full_text)
-            print(f"Saved → {out_file}")
-        else:
-            print("Save nahi kiya.")
-
-    except httpx.HTTPStatusError as e:
-        print(f"HTTP {e.response.status_code}: {e.response.text[:500]}")
+        root = ET.fromstring(mpd_content)
     except Exception as e:
-        print(f"ERR: {e}")
+        err("XML parse failed", str(e))
+        return None
 
-# ─── Main ─────────────────────────────────────────────────────────────────────
+    for period in root.iter(f"{MPD_NS}Period"):
+        for aset in period.iter(f"{MPD_NS}AdaptationSet"):
+            if aset.get("contentType") != "audio":
+                continue
+            for rep in aset.iter(f"{MPD_NS}Representation"):
+                template = rep.find(f"{MPD_NS}SegmentTemplate")
+                if template is None:
+                    continue
 
-async def main():
-    print("=" * 40)
-    print("       ZEE5 Stream Tool")
-    print("=" * 40)
-    print("1. Channels refresh  (zee.m3u update)")
-    print("2. Stream nikalo     (URL ya ID)")
-    print("=" * 40)
+                media     = template.get("media", "")
+                start_num = int(template.get("startNumber", 0))
 
-    choice = input("Option choose karo (1/2): ").strip()
+                tl = template.find(f"{MPD_NS}SegmentTimeline")
+                if tl is not None:
+                    s = tl.find(f"{MPD_NS}S")
+                    if s is not None:
+                        start_num += int(s.get("r", 0))
 
-    async with httpx.AsyncClient(http2=True, timeout=30.0) as client:
-        print("\nAuthenticating...")
-        try:
-            platform_token, guest_token = await authenticate(client)
-            print("Auth OK\n")
-        except Exception as e:
-            print(f"Auth failed: {e}")
+                rep_id = rep.get("id", "")
+                media_filled = (media.replace("$RepresentationID$", rep_id)
+                                     .replace("$Number$", str(start_num)))
+
+                seg_url = f"{base_dir}/dash/{media_filled}"
+                if query:
+                    sep_c = "&" if "?" in seg_url else "?"
+                    seg_url = f"{seg_url}{sep_c}{query}"
+
+                info("Downloading audio media segment...")
+                print(f"      {C_D}{seg_url[:110]}...{C_0}")
+
+                try:
+                    r = requests.get(seg_url,
+                                     headers=segment_headers(cookie),
+                                     timeout=25, verify=False)
+                except Exception as e:
+                    warn("Segment fetch error", str(e)[:60])
+                    continue
+
+                info("Segment status", f"HTTP {r.status_code}  {len(r.content):,} bytes")
+                if r.status_code != 200 or not r.content:
+                    continue
+
+                result = extract_kid_from_bytes(r.content, "media-segment")
+                if result:
+                    return result
+
+    return None
+
+# ═══════════════════════════════════════════════════════════════════
+# CDM
+# ═══════════════════════════════════════════════════════════════════
+EMBEDDED_PRIVKEY = """-----BEGIN RSA PRIVATE KEY-----
+MIIEowIBAAKCAQEA4dEBkfGhaiEflwtV1eUZg2QMSazx4EzTttdAeggxzfaGD0rF
+1Y6Gieo49WGJnj+9UlTHUeLhMl67+ad7YjnKREEyQFR1Ji95jMlhAk4y0JY3Oh15
+fvN2h8zRDUgdqSrWa3dO04Qn1vlVirNENQylAc3Ee6r9upjf4nA92fsOmMEfK2V/
+4w6rvNJ5YMrzn9yqoFhIY5J1o+xx/6yRZHILf5SVxbqZ3NrpZXHhDF66Oz4ykzMg
+oQsU5Hw6ghiZmTx/E102f132pfgUzI0dwRvwvTAIFmblX3ymhb+aRQA1nm9iSwTY
+2NnhcZ1uvZrtk93hGuJbN2yXXbcc49a1dkhaGwIDAQABAoIBAF83Axv4D/ERhWHp
+WCiH4MGbgmjgYN6MVmrOiTPLV8C6FV3GT/OTlJv7ZEfm+CF/S8M21xJqgTz9X/JN
+EcPhjS1JdjhUxE61DuHzmZFgyqFT7XZ2Lh/+5TgufulEQqltVBrdJCIgo7HL0Sta
+GkTqD3tauWHRwAmZYzF11UafytBSNxpJP+hUWHbhFRCOiH0pIdpC6W7CGCVCewE9
+nYgcrquq6Qczu5o50X79yg9VrqBysZssDO74L4xuG8wd+7V0VFQUk9TM7FVs6MBK
+HuFSgeJS4tePYGhzEikH5rT8l9QbnNdG5cFKFKG5S9IvdBCwst5npFgSer3w5sXe
+Uaj4mekCgYEA9FyKB3pAFBnsvEpNjMWAxhwSGFrTX4A2EsKqJK6g8zDdsCFm7uTB
+Lt4IspEN22j+GF2GcQAt9j1IBJlMwWkbkeM53WMXptnx/B1SfBP/B6/3trK0ZxbC
+fNjcUbn/1OgEUuDKhU8ihWLFq1e/2621QzjrgHqR1wroCyCqquzcDrkCgYEA7JJZ
+n2ft3+FluRIQuVbAdFtk0CFks7bYDJ0+d650VwlFFeXMbpvySNr4du46+/lpV1JY
+ddkPDGzHQNDWL1J+VrBLS7hlVgO8aHJbDxvwzB8RxxTPriFXS4x0Hct0K/TI5/zm
+V5gKQ9H6bd8oVcC0vZfBA4MBoA6qUj9WkV01JXMCgYAdlDoND6pEBKNYY3IhsSKW
+WH2EPzJI5B8nhDLOP+kxpt+e21w3XK9Zufy5iL9xqLLhRijo8smdfeuCyv+0hcGV
+ljjB6KXLR6R4DSCX7l+3kYBduCIIPIQMUr/QkMA8CF3FnnpFSr/1/2/H/tY1hEBl
+w7UWF0AiFKrj9e9Sw1sb2QKBgC8Pae6w8PwBTYgEVPlZjY1YBPT2P58Ud2QC/8M1
+HAWYXXrerM0wDoF5tcWK3Ib1dYQeaGSBGmJBXV3CbWkagvFhvojAlMAInDk2znBy
+AXPJlnLA7BNapI/tz8eBiomX90NW5sd0Ak69fZDPvKlaXVn9zzKQpAkgAbe8y868
++O6LAoGBALSGhzrIQ35ZDSOGMrpEDGviub882IFlvdUY57qlTjFjm/7PiIIwtpJg
+mdFsbLM+HT0YLdKcXrMPqxemsrL67Pq4DurpZ/3cwl5306WVozrEdOI/y5UZmsaM
+KEAWd672ERnMLDEB9zz4E45pFwHWisFGljginly9ed91pXT60P8X
+-----END RSA PRIVATE KEY-----"""
+
+EMBEDDED_CLIENT_ID = (
+    "CAESngsK3gMIAhIQErpxKtNQ2K/L12xxhkQsKRjLurDRBiKOAjCCAQoCggEBAOHRAZHxoWohH5cL"
+    "VdXlGYNkDEms8eBM07bXQHoIMc32hg9KxdWOhonqOPVhiZ4/vVJUx1Hi4TJeu/mne2I5ykRBMkBU"
+    "dSYveYzJYQJOMtCWNzodeX7zdofM0Q1IHakq1mt3TtOEJ9b5VYqzRDUMpQHNxHuq/bqY3+JwPdn7"
+    "DpjBHytlf+MOq7zSeWDK85/cqqBYSGOSdaPscf+skWRyC3+UlcW6mdza6WVx4Qxeujs+MpMzIKEL"
+    "FOR8OoIYmZk8fxNdNn9d9qX4FMyNHcEb8L0wCBZm5V98poW/mkUANZ5vYksE2NjZ4XGdbr2a7ZPd"
+    "4RriWzdsl123HOPWtXZIWhsCAwEAASj9iQFIAVKqAQgBEAAagQEEKLJ9YNbWwXFQ3JxIJdpXObD1"
+    "j+Gf6xXrc0R5t9RU+n2IOoHlEJTKx8nZumoI+CpgcuvaDkP9Dq2CYtL+nAFBcl4TltDaLfKDwMjZ"
+    "L3YtVDkcKJMForhaFzZlj+iFbyZZcOE/MKn6M5eBs3qr7Jb4mMBK2ZnNfi6GzJD1XkVZ8xIiIClU"
+    "6NETMIrKio/9bnZwS3ffmA1675g5R2mUDZsdCnMbEoACfoa1R8ChcMgQdRGIHHB+6jfCv+z+UxZI"
+    "08ceJ/M1RmiSC2qdvhkquMsMY4ndzWlz1SpxQkH6xVN1vkI8p1mutezXjtbfx1M+fGMpkPve0BAx"
+    "AUS7PmV0WXj5zP+36RQUJt5SfV6tqbr+8olUbPYZ5vC3oc5GuV0t5D5CikvLM/OdCFbSASMAKV0v"
+    "RR717e2gUyko55BAVVsnP2fffqh+UkLRtH8CDuDb2nM6KSuI8yNrQNcm9rsBHj0ghtTaVOwFiLrz"
+    "UrsmC3yY5l7TADgJSimmjm5YwdiR4PGhHBYaG5lp7mypPHm+KmF7VHICtFUQ/wManqmRxFamMo9O"
+    "8IkCvRq3BQqxAggBEhCIubb/XzC7Dee3BOIFi/0uGJqswfIFIo4CMIIBCgKCAQEAl3Pe8lay32Gj"
+    "norFbjXp1wxYj/22QXxFRfoeu0f/vBsIeGGSWzsCv33Tayioow9nzEu+iSlg1Pnqg+Z2g2Jch7+R"
+    "+VHBhRyn3lgNAeQ1tXX34MOCeqYBc443GUUQPVY+z1xQrTZ+p419ZnyxI+yupk0s6JhclCjWimxm"
+    "2444vDaHzJoOsRdVzT1R1WHPCvjtIdXgGf/9vrlfgMHIcARsL6d3/1Ecp4lJ70q7PxLv5Czfaare"
+    "lNBfzXDd9DHCek+BHSe7vSgWlhdA4vsHL1ioQR5TKu/3oZqSu4jdDrwfASsS1tE1cH3VRN1Iu7hv"
+    "LK9i0FjHhM6s4y3GToVwK+PiewIDAQABKP2JAUgBEoADsfI+fRY0cPG8KbKUnk9cSfone0G2f1Db"
+    "Zwu50K1qZRA6peW73HU5b2+tJlVob+5d0fDNORlIddGDgN5ATEId+LlnbW7L2Pg/zH0aJxO61eem"
+    "caEnxEbQ5iFBWUXkqx9kfNB3rkN8dbSdsg1nLdVHRw5IAMMBcfFdBR2QzCbbYTd4aUBpsmy/5xKy"
+    "qkB/gTWAvxBiYQs10MLhmcH8H0BVOcKQJycgm4iyfeZ4jvsV8Olhiwmc0q3xaw/Zp7Cnu5qA34yj"
+    "LeacKbTdXqoKhj5XBqtvhHTmPEVbc35k2wtoh7sDcwwbhucWqT4Jw4CA4LDCevWXesO7AKLzkP9E"
+    "HG02Wo8q3Vvl6ZCpY1aGqrff6t5imoISSStmyZfP/RDM7FJp0JdjphemjvMc0FwNf9QceBdQ8UPH"
+    "56Rz0n3JQcYHGriL39XIDHzbHxFE66eVOER0ku851umiUhcoSlYEuUKj6jPAHjS9NXRG1zDvsLHP"
+    "4bvQqRl2fjAPyO5uhJXz442XGjAKDGNvbXBhbnlfbmFtZRIgU2hlbnpoZW4gS1RDIHRlY2hub2xv"
+    "Z3kgQ28uLEx0ZC4aEQoKbW9kZWxfbmFtZRIDNjVGGiAKEWFyY2hpdGVjdHVyZV9uYW1lEgthcm1l"
+    "YWJpLXY3YRoZCgtkZXZpY2VfbmFtZRIKQW5kcm9pZCBUVhoYCgxwcm9kdWN0X25hbWUSCFNNQVJU"
+    "IFRWGmQKCmJ1aWxkX2luZm8SVjkuMCB8IEFuZHJvaWQgfCBUViB8IGFybWVhYmktdjdhIHwgQ0Ug"
+    "Q0RNIDE0LjEuMiB8IEFBcmNoMzIgfCBMb2dnaW5nIEVuYWJsZWQgfCBSZWxlYXNlGh4KFHdpZGV2"
+    "aW5lX2NkbV92ZXJzaW9uEgYxNC4wLjAaJAofb2VtX2NyeXB0b19zZWN1cml0eV9wYXRjaF9sZXZl"
+    "bBIBMDIUCAEQASAEKA4wAUAASABIAVABWAA="
+)
+
+def load_cdm(wvd=None):
+    if wvd and Path(wvd).exists():
+        ok("WVD loaded", wvd)
+        return Cdm.from_device(Device.load(wvd))
+    p = Path(__file__).parent / "device.wvd"
+    if p.exists():
+        ok("WVD loaded", str(p))
+        return Cdm.from_device(Device.load(str(p)))
+    info("using embedded L3 device")
+    return Cdm.from_device(Device(
+        type_=DeviceTypes.ANDROID, security_level=3, flags={},
+        private_key=EMBEDDED_PRIVKEY,
+        client_id=base64.b64decode(EMBEDDED_CLIENT_ID),
+    ))
+
+# ═══════════════════════════════════════════════════════════════════
+# HELPERS
+# ═══════════════════════════════════════════════════════════════════
+def to_hex(v):
+    if v is None: return ""
+    if isinstance(v, (bytes, bytearray)): return v.hex()
+    return str(v).replace("-", "").lower()
+
+def b64url(h):
+    return base64.urlsafe_b64encode(bytes.fromhex(h)).rstrip(b"=").decode()
+
+# ═══════════════════════════════════════════════════════════════════
+# MAIN FLOW
+# ═══════════════════════════════════════════════════════════════════
+def run(mpd_url, license_url, wvd=None, cookie=None, session_id=DEFAULT_SESSION_ID):
+    print(f"""
+ {C_BG}╔══════════════════════════════════════════════════════════╗
+ ║   TATA PLAY / EXPRESS PLAY  —  WIDEVINE KEY EXTRACTOR    ║
+ ║   PSSH: MPD first → audio segment fallback               ║
+ ╚══════════════════════════════════════════════════════════╝{C_0}
+""")
+    sess = requests.Session()
+    sess.verify = False
+
+    sep()
+    info("MPD URL",     mpd_url[:90] + ("..." if len(mpd_url) > 90 else ""))
+    info("License URL", license_url[:90] + ("..." if len(license_url) > 90 else ""))
+    info("Session ID",  session_id)
+    sep()
+
+    # ── STEP 1: Fetch MPD ─────────────────────────────────────────
+    print()
+    info("STEP 1 — Fetching MPD...")
+    try:
+        r = sess.get(mpd_url, headers=segment_headers(cookie), timeout=25)
+    except Exception as e:
+        err("MPD request failed", str(e)); return
+    if r.status_code != 200:
+        err(f"MPD fetch failed: HTTP {r.status_code}"); return
+    ok("MPD fetched", f"{len(r.text):,} bytes")
+
+    # ── STEP 2: Extract PSSH + KID ────────────────────────────────
+    print()
+    info("STEP 2 — Extracting PSSH + KID...")
+    pssh_data = extract_pssh_kid(r.text, mpd_url, cookie)
+    if not pssh_data:
+        err("PSSH/KID extraction failed from all sources!"); return
+
+    pssh_b64 = pssh_data["pssh"]
+    kid_hex  = pssh_data["kid_hex"]
+
+    print()
+    print(f" {C_BY}┌─── PSSH / KID ───────────────────────────────────────{C_0}")
+    print(f" {C_BY}│{C_0} PSSH b64:  {C_G}{pssh_b64}{C_0}")
+    print(f" {C_BY}│{C_0} KID fmt :  {C_G}{pssh_data['kid']}{C_0}")
+    print(f" {C_BY}│{C_0} KID hex :  {C_G}{kid_hex}{C_0}")
+    print(f" {C_BY}│{C_0} Source  :  {C_C}{pssh_data['source']}{C_0}")
+    print(f" {C_BY}└───────────────────────────────────────────────────────{C_0}")
+
+    # ── STEP 3: Build challenge ───────────────────────────────────
+    print()
+    info("STEP 3 — Building Widevine challenge...")
+    cdm = load_cdm(wvd)
+    sid = cdm.open()
+    try:
+        challenge = cdm.get_license_challenge(sid, PSSH(pssh_b64))
+        ok("Challenge built", f"{len(challenge):,} bytes")
+
+        # ── STEP 4: POST to license ───────────────────────────────
+        info("STEP 4 — POST to license server...")
+        lic_headers = build_license_headers(license_url, cookie, session_id)
+
+        # content-length is auto-added by requests from len(challenge)
+        print()
+        print(f" {C_BY}┌─── License Request ──────────────────────────────────{C_0}")
+        print(f" {C_BY}│{C_0} URL:              {C_W}{license_url[:70]}{C_0}")
+        print(f" {C_BY}│{C_0} Body:             {C_W}Widevine challenge ({len(challenge)} bytes){C_0}")
+        for k, v in lic_headers.items():
+            shown = "" if v == "" else str(v)[:55]
+            print(f" {C_BY}│{C_0} {C_D}{k:22s}{C_0} {C_W}{shown}{C_0}")
+        print(f" {C_BY}│{C_0} {C_D}{'content-length':22s}{C_0} {C_W}{len(challenge)}{C_0}  {C_D}(auto){C_0}")
+        print(f" {C_BY}└───────────────────────────────────────────────────────{C_0}")
+
+        t0 = time.perf_counter()
+        rl = sess.post(license_url, data=challenge, headers=lic_headers, timeout=40)
+        dt = time.perf_counter() - t0
+
+        if rl.status_code != 200:
+            err(f"License HTTP {rl.status_code}", f"{dt:.2f}s")
+            try: print(f"  {C_R}Response: {rl.text[:400]}{C_0}")
+            except: pass
             return
 
-        if choice == "1":
-            await refresh_m3u(client, platform_token, guest_token)
-        elif choice == "2":
-            print("ZEE5 URL ya Content ID daalo:")
-            print("  https://www.zee5.com/movies/details/simmba/0-0-35166")
-            print("  https://www.zee5.com/channels/details/zee-zest-hd/0-9-348")
-            print("  https://www.zee5.com/tvshows/details/kundali-bhagya/2-0-1234")
-            print("  0-9-348  (direct ID bhi chalta hai)")
-            user_input = input("\nInput: ").strip()
-            await fetch_universal(client, platform_token, guest_token, user_input)
-        else:
-            print("Invalid option.")
+        ok("License received", f"{len(rl.content):,} bytes in {dt:.2f}s")
+
+        # ── STEP 5: Parse keys ────────────────────────────────────
+        info("STEP 5 — Parsing keys...")
+        cdm.parse_license(sid, rl.content)
+        all_keys = cdm.get_keys(sid)
+
+        pairs = []
+        for k in all_keys:
+            try: kt = k.type.name
+            except: kt = str(k.type)
+            kid2 = to_hex(k.kid); key = to_hex(k.key)
+            if kid2 and key: pairs.append((kid2, key, kt))
+
+        content = [(k, v, t) for k, v, t in pairs if "CONTENT" in t.upper()] or pairs
+
+        print()
+        sep()
+        print(f" {C_BG}  EXTRACTED KEYS ({len(content)} keys)  {C_0}")
+        sep()
+        print()
+        for kid2, key, kt in content:
+            print(f"  {C_G}{kid2}{C_0}:{C_W}{key}{C_0}  {C_D}[{kt}]{C_0}")
+
+        print()
+        sep()
+
+        ck = [{"kty":"oct","kid":b64url(k),"k":b64url(v)} for k,v,_ in content]
+        print(f"\n {C_BY}ClearKey JSON:{C_0}")
+        print(f" {C_D}{json.dumps({'keys':ck,'type':'temporary'}, indent=2)}{C_0}")
+
+        print(f"\n {C_BY}mp4decrypt:{C_0}")
+        for kid2, key, _ in content:
+            print(f"  {C_D}--key {kid2}:{key}{C_0}")
+
+        print(f"\n {C_BY}KID:KEY (paste):{C_0}")
+        lines = [f"{k}:{v}" for k, v, _ in content]
+        for ln in lines: print(f"  {C_W}{ln}{C_0}")
+
+        out = Path("tataplay_keys.txt")
+        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"\n  {C_G}✓ Saved: {out.resolve()}{C_0}\n")
+        sep()
+
+    finally:
+        cdm.close(sid)
+
+
+def main():
+    p = argparse.ArgumentParser(
+        description="Tata Play / ExpressPlay Widevine Extractor (MPD PSSH → segment fallback)")
+    p.add_argument("--mpd", "-m", required=True, help="MPD URL")
+    p.add_argument("--license", "-l", required=True, help="License server URL (full, with query)")
+    p.add_argument("--wvd", help="Path to .wvd device file")
+    p.add_argument("--cookie", "-c", help="Cookie header value (if MPD URL doesn't carry it)")
+    p.add_argument("--session-id", "-s", default=DEFAULT_SESSION_ID,
+                   help=f"x-playback-session-id header value (default: {DEFAULT_SESSION_ID})")
+    args = p.parse_args()
+    run(args.mpd, args.license, args.wvd, args.cookie, args.session_id)
+
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    main()
