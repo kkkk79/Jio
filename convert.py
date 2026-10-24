@@ -45,10 +45,10 @@ WV_SYS_ID = bytes.fromhex("edef8ba979d64acea3c827dcd51d21ed")
 MPD_NS = "{urn:mpeg:dash:schema:mpd:2011}"
 
 # ═══════════════════════════════════════════════════════════════════
-# HEADERS — ZEE5 Android TV app (spapi.zee5.com widevine license)
+# HEADERS — browser UA (Firefox 116 / macOS)
 # ═══════════════════════════════════════════════════════════════════
-USER_AGENT_ZEE5 = ("Zee5/4.55.1 (Linux;Android 9) "
-                   "ExoPlayerLib/2.18.1")
+USER_AGENT_ZEE5 = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; "
+                   "rv:109.0) Gecko/20100101 Firefox/116.0")
 
 def build_zee5_headers(license_url, nl, sdrm,
                        cookie=None, extra_headers=None):
@@ -61,7 +61,7 @@ def build_zee5_headers(license_url, nl, sdrm,
         "Accept":          "*/*",
         "Accept-Encoding": "gzip",
         "nl":              nl,
-        "sdrm":            sdrm,          # <-- customdata → sdrm
+        "sdrm":            sdrm,
     }
     if cookie:
         h["Cookie"] = cookie
@@ -293,6 +293,7 @@ def run(mpd_url, license_url, nl, sdrm, wvd=None, cookie=None):
     sep()
     info("MPD URL", mpd_url[:90] + ("..." if len(mpd_url) > 90 else ""))
     info("License URL", license_url[:90] + ("..." if len(license_url) > 90 else ""))
+    info("User-Agent", USER_AGENT_ZEE5)
     info("nl header", (nl[:60] + "...") if len(nl) > 60 else nl)
     info("sdrm", (sdrm[:60] + "...") if len(sdrm) > 60 else sdrm)
     sep()
