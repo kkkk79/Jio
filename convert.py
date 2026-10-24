@@ -1,32 +1,165 @@
-import requests
+# -*- coding: utf-8 -*-
+import sys, os, re, base64, argparse
+import requests, urllib3
+from pywidevine.cdm import Cdm
+from pywidevine.device import Device, DeviceTypes
+from pywidevine.pssh import PSSH
 
-url = "https://pubads.g.doubleclick.net/ssai/event/LUMV7wj4SkmISKqpzrJJVA/streams"
+urllib3.disable_warnings()
 
-headers = {
-    "host": "pubads.g.doubleclick.net",
-    "sec-ch-ua-platform": '"Android"',
-    "user-agent": "Mozilla/5.0 (Linux; Android 13; CPH2223 Build/TP1A.220905.001; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/155.0.8059.43 Mobile Safari/537.36",
-    "sec-ch-ua": '"Android WebView";v="155", "Chromium";v="155", "Not(A:Brand";v="24"',
-    "content-type": "application/x-www-form-urlencoded;charset=utf-8",
-    "sec-ch-ua-mobile": "?1",
-    "accept": "*/*",
-    "origin": "https://imasdk.googleapis.com",
-    "x-requested-with": "com.graymatrix.did",
-    "sec-fetch-site": "cross-site",
-    "sec-fetch-mode": "cors",
-    "sec-fetch-dest": "empty",
-    "sec-fetch-storage-access": "active",
-    "referer": "https://imasdk.googleapis.com/",
-    "accept-encoding": "gzip, deflate, br, zstd",
-    "accept-language": "en-GB,en-US;q=0.9,en;q=0.8",
-    "priority": "u=1, i",
-}
+# Colors
+C_G="\033[92m"; C_C="\033[96m"; C_R="\033[91m"; C_W="\033[97m"; C_D="\033[90m"; C_0="\033[0m"; C_BG="\033[1;92m"
 
-body = "vid=0-9-zeebusiness&cust_params=platform_name%3Dandroid_app%26app_version%3D204312616%26user_display_language%3Den%26user_content_language%3Den%2Chi%2Cpa%26brand%3DOPPO%26model%3DCPH2223%26user_type%3Dpremium%26age%3D27%26gender%3DMale%26uid%3D4a0d43fb-ce63-4b7e-ba65-32c87d758a56%26zid%3D4a0d43fb-ce63-4b7e-ba65-32c87d758a56%26audio_language%3Dhi&dai-ah=0&tfcd=0&ppid=Z5X_0da74e0e3a506e1f8b51f993d9f1b8ca7a0a921ae0171d7994a9656816901435&auth-token=event%3DLUMV7wj4SkmISKqpzrJJVA~exp%3D1792814157~hmac%3D963c7e8fb9ba42ef21217792e4214ca38064f813bcc4d104fb653a231e74d6b3&ctv=0&mv=366.com.daemon.shelper&ms=Co0FmsA_ATEaOgGm2QX7cWWdeMg_CDqW-RmBev8zOVwMRhzIPfk0B2nR0NN7XWiF0cSjq_IZN-b58b8C-Cc8m3Sx1qMSyQRnBp9VnQEfdKBwuDqryuXBfTwisp_O8s3yKMTnE7SbYzEZpNb_9Oucj9Ui0NALeuJCQf1bClxy3p6-JvIdSeuB_vUInF0N7yzRGIJnHT5Eptfvq_2ReE3PHXnwDZ358QRiyFl1ZaTApM4_wez5hhNEOGt9iDJjxqSCChH_lUMaIWo_vP7B1cCSYRBRnnE8S-D8e1DVv9Z6X9dbttDhryrdntmrN87FsilPgUR7WPUv4MhH9QzHHw3HysQeVDpBU2zYQX-1G99ORYox3lxsGZR_hkQtaMFv24OL8az_BJoXlDIkw-iZx8cU2JbW96Ec6Acr9fiXvjyZpXAnATHfShJ7I9viBC-uNsEOjj-3CStECbRBDmVZ9OusVBXuLBqI0CFgll6dse8LWWD8u-PPutKNPwjovsXAuLg4ckVjjUfczNCX2nlwtKI6OuIJjdFTjb9QzND-xFuXdIQmBpboE79WWMSCyrqaBrtXm4aLf6qPbUK-z_DmlRSdLcA9mLCC3dBZcn2O9JvIFi9k2_wPwzPF7fAM15pNO0C3IfUyCQDQUf81ipJoFiz3rVLTIkY-BeDSrrO0-7dpF7J68-lSP_3-Y5bJpnhgi6OcWAs4i2Tnp6SZTyMQD4abPQPm5ioP9gtXcUba6jOTBnaGRF7UDzQXag1dFJxhK5XaEseFn3usxapO64Py2gCukxK3l6dQrNQ9ZZii7dMZ1CiSfQJHyljw8QwJNbr1__6-XWjQvUv3a-hhOGVXqaKT1rAvIAwOm2UWd8eC-AWyX_8gBA&js=ima-android.3.38.0&correlator=141258942404848&ptt=20&osd=2&sdki=445&sdkv=h.3.538.0%2Fn.android.3.38.0%2Fcom.graymatrix.did&uach=WyJBbmRyb2lkIiwiMTMuMC4wIiwiIiwiQ1BIMjIyMyIsIjE1NS4wLjgwNTkuNDMiLG51bGwsMSxudWxsLCIiLFtbIkFuZHJvaWQgV2ViVmlldyIsIjE1NS4wLjgwNTkuNDMiXSxbIkNocm9taXVtIiwiMTU1LjAuODA1OS40MyJdLFsiTm90KEE6QnJhbmQiLCIyNC4wLjAuMCJdXSwwXQ..&ua=Mozilla%2F5.0%20(Linux%3B%20Android%2013%3B%20CPH2223%20Build%2FTP1A.220905.001%3B%20wv)%20AppleWebKit%2F537.36%20(KHTML%2C%20like%20Gecko)%20Version%2F4.0%20Chrome%2F155.0.8059.43%20Mobile%20Safari%2F537.36&an=com.graymatrix.did&msid=com.graymatrix.did&eid=95331589%2C95332046&frm=-1&omid_p=Google1%2Fandroid.3.38.0&sdk_apis=7%2C8&sid=A3B54FD6-9024-465D-819F-8DD239748A11&ssss=gima&url=com.graymatrix.did.adsenseformobileapps.com%2F&is_lat=0&idtype=adid&rdid=5d4ea872-7d2b-40b4-9835-cc2d5cfd37c3&eo_id=FEA1512F-0FA3-42C9-8D0A-C648B3D41245&eo_id_ts=1790934322"
+# ═══════════════════════════════════════════════════════════════════
+# INBUILT CDM (RSA Private Key & Client ID)
+# ═══════════════════════════════════════════════════════════════════
+EMBEDDED_PRIVKEY = """-----BEGIN RSA PRIVATE KEY-----
+MIIEowIBAAKCAQEA4dEBkfGhaiEflwtV1eUZg2QMSazx4EzTttdAeggxzfaGD0rF
+1Y6Gieo49WGJnj+9UlTHUeLhMl67+ad7YjnKREEyQFR1Ji95jMlhAk4y0JY3Oh15
+fvN2h8zRDUgdqSrWa3dO04Qn1vlVirNENQylAc3Ee6r9upjf4nA92fsOmMEfK2V/
+4w6rvNJ5YMrzn9yqoFhIY5J1o+xx/6yRZHILf5SVxbqZ3NrpZXHhDF66Oz4ykzMg
+oQsU5Hw6ghiZmTx/E102f132pfgUzI0dwRvwvTAIFmblX3ymhb+aRQA1nm9iSwTY
+2NnhcZ1uvZrtk93hGuJbN2yXXbcc49a1dkhaGwIDAQABAoIBAF83Axv4D/ERhWHp
+WCiH4MGbgmjgYN6MVmrOiTPLV8C6FV3GT/OTlJv7ZEfm+CF/S8M21xJqgTz9X/JN
+EcPhjS1JdjhUxE61DuHzmZFgyqFT7XZ2Lh/+5TgufulEQqltVBrdJCIgo7HL0Sta
+GkTqD3tauWHRwAmZYzF11UafytBSNxpJP+hUWHbhFRCOiH0pIdpC6W7CGCVCewE9
+nYgcrquq6Qczu5o50X79yg9VrqBysZssDO74L4xuG8wd+7V0VFQUk9TM7FVs6MBK
+HuFSgeJS4tePYGhzEikH5rT8l9QbnNdG5cFKFKG5S9IvdBCwst5npFgSer3w5sXe
+Uaj4mekCgYEA9FyKB3pAFBnsvEpNjMWAxhwSGFrTX4A2EsKqJK6g8zDdsCFm7uTB
+Lt4IspEN22j+GF2GcQAt9j1IBJlMwWkbkeM53WMXptnx/B1SfBP/B6/3trK0ZxbC
+fNjcUbn/1OgEUuDKhU8ihWLFq1e/2621QzjrgHqR1wroCyCqquzcDrkCgYEA7JJZ
+n2ft3+FluRIQuVbAdFtk0CFks7bYDJ0+d650VwlFFeXMbpvySNr4du46+/lpV1JY
+ddkPDGzHQNDWL1J+VrBLS7hlVgO8aHJbDxvwzB8RxxTPriFXS4x0Hct0K/TI5/zm
+V5gKQ9H6bd8oVcC0vZfBA4MBoA6qUj9WkV01JXMCgYAdlDoND6pEBKNYY3IhsSKW
+WH2EPzJI5B8nhDLOP+kxpt+e21w3XK9Zufy5iL9xqLLhRijo8smdfeuCyv+0hcGV
+ljjB6KXLR6R4DSCX7l+3kYBduCIIPIQMUr/QkMA8CF3FnnpFSr/1/2/H/tY1hEBl
+w7UWF0AiFKrj9e9Sw1sb2QKBgC8Pae6w8PwBTYgEVPlZjY1YBPT2P58Ud2QC/8M1
+HAWYXXrerM0wDoF5tcWK3Ib1dYQeaGSBGmJBXV3CbWkagvFhvojAlMAInDk2znBy
+AXPJlnLA7BNapI/tz8eBiomX90NW5sd0Ak69fZDPvKlaXVn9zzKQpAkgAbe8y868
++O6LAoGBALSGhzrIQ35ZDSOGMrpEDGviub882IFlvdUY57qlTjFjm/7PiIIwtpJg
+mdFsbLM+HT0YLdKcXrMPqxemsrL67Pq4DurpZ/3cwl5306WVozrEdOI/y5UZmsaM
+KEAWd672ERnMLDEB9zz4E45pFwHWisFGljginly9ed91pXT60P8X
+-----END RSA PRIVATE KEY-----"""
 
-headers["content-length"] = str(len(body.encode("utf-8")))
+EMBEDDED_CLIENT_ID = (
+    "CAESngsK3gMIAhIQErpxKtNQ2K/L12xxhkQsKRjLurDRBiKOAjCCAQoCggEBAOHRAZHxoWohH5cL"
+    "VdXlGYNkDEms8eBM07bXQHoIMc32hg9KxdWOhonqOPVhiZ4/vVJUx1Hi4TJeu/mne2I5ykRBMkBU"
+    "dSYveYzJYQJOMtCWNzodeX7zdofM0Q1IHakq1mt3TtOEJ9b5VYqzRDUMpQHNxHuq/bqY3+JwPdn7"
+    "DpjBHytlf+MOq7zSeWDK85/cqqBYSGOSdaPscf+skWRyC3+UlcW6mdza6WVx4Qxeujs+MpMzIKEL"
+    "FOR8OoIYmZk8fxNdNn9d9qX4FMyNHcEb8L0wCBZm5V98poW/mkUANZ5vYksE2NjZ4XGdbr2a7ZPd"
+    "4RriWzdsl123HOPWtXZIWhsCAwEAASj9iQFIAVKqAQgBEAAagQEEKLJ9YNbWwXFQ3JxIJdpXObD1"
+    "j+Gf6xXrc0R5t9RU+n2IOoHlEJTKx8nZumoI+CpgcuvaDkP9Dq2CYtL+nAFBcl4TltDaLfKDwMjZ"
+    "L3YtVDkcKJMForhaFzZlj+iFbyZZcOE/MKn6M5eBs3qr7Jb4mMBK2ZnNfi6GzJD1XkVZ8xIiIClU"
+    "6NETMIrKio/9bnZwS3ffmA1675g5R2mUDZsdCnMbEoACfoa1R8ChcMgQdRGIHHB+6jfCv+z+UxZI"
+    "08ceJ/M1RmiSC2qdvhkquMsMY4ndzWlz1SpxQkH6xVN1vkI8p1mutezXjtbfx1M+fGMpkPve0BAx"
+    "AUS7PmV0WXj5zP+36RQUJt5SfV6tqbr+8olUbPYZ5vC3oc5GuV0t5D5CikvLM/OdCFbSASMAKV0v"
+    "RR717e2gUyko55BAVVsnP2fffqh+UkLRtH8CDuDb2nM6KSuI8yNrQNcm9rsBHj0ghtTaVOwFiLrz"
+    "UrsmC3yY5l7TADgJSimmjm5YwdiR4PGhHBYaG5lp7mypPHm+KmF7VHICtFUQ/wManqmRxFamMo9O"
+    "8IkCvRq3BQqxAggBEhCIubb/XzC7Dee3BOIFi/0uGJqswfIFIo4CMIIBCgKCAQEAl3Pe8lay32Gj"
+    "norFbjXp1wxYj/22QXxFRfoeu0f/vBsIeGGSWzsCv33Tayioow9nzEu+iSlg1Pnqg+Z2g2Jch7+R"
+    "+VHBhRyn3lgNAeQ1tXX34MOCeqYBc443GUUQPVY+z1xQrTZ+p419ZnyxI+yupk0s6JhclCjWimxm"
+    "2444vDaHzJoOsRdVzT1R1WHPCvjtIdXgGf/9vrlfgMHIcARsL6d3/1Ecp4lJ70q7PxLv5Czfaare"
+    "lNBfzXDd9DHCek+BHSe7vSgWlhdA4vsHL1ioQR5TKu/3oZqSu4jdDrwfASsS1tE1cH3VRN1Iu7hv"
+    "LK9i0FjHhM6s4y3GToVwK+PiewIDAQABKP2JAUgBEoADsfI+fRY0cPG8KbKUnk9cSfone0G2f1Db"
+    "Zwu50K1qZRA6peW73HU5b2+tJlVob+5d0fDNORlIddGDgN5ATEId+LlnbW7L2Pg/zH0aJxO61eem"
+    "caEnxEbQ5iFBWUXkqx9kfNB3rkN8dbSdsg1nLdVHRw5IAMMBcfFdBR2QzCbbYTd4aUBpsmy/5xKy"
+    "qkB/gTWAvxBiYQs10MLhmcH8H0BVOcKQJycgm4iyfeZ4jvsV8Olhiwmc0q3xaw/Zp7Cnu5qA34yj"
+    "LeacKbTdXqoKhj5XBqtvhHTmPEVbc35k2wtoh7sDcwwbhucWqT4Jw4CA4LDCevWXesO7AKLzkP9E"
+    "HG02Wo8q3Vvl6ZCpY1aGqrff6t5imoISSStmyZfP/RDM7FJp0JdjphemjvMc0FwNf9QceBdQ8UPH"
+    "56Rz0n3JQcYHGriL39XIDHzbHxFE66eVOER0ku851umiUhcoSlYEuUKj6jPAHjS9NXRG1zDvsLHP"
+    "4bvQqRl2fjAPyO5uhJXz442XGjAKDGNvbXBhbnlfbmFtZRIgU2hlbnpoZW4gS1RDIHRlY2hub2xv"
+    "Z3kgQ28uLEx0ZC4aEQoKbW9kZWxfbmFtZRIDNjVGGiAKEWFyY2hpdGVjdHVyZV9uYW1lEgthcm1l"
+    "YWJpLXY3YRoZCgtkZXZpY2VfbmFtZRIKQW5kcm9pZCBUVhoYCgxwcm9kdWN0X25hbWUSCFNNQVJU"
+    "IFRWGmQKCmJ1aWxkX2luZm8SVjkuMCB8IEFuZHJvaWQgfCBUViB8IGFybWVhYmktdjdhIHwgQ0Ug"
+    "Q0RNIDE0LjEuMiB8IEFBcmNoMzIgfCBMb2dnaW5nIEVuYWJsZWQgfCBSZWxlYXNlGh4KFHdpZGV2"
+    "aW5lX2NkbV92ZXJzaW9uEgYxNC4wLjAaJAofb2VtX2NyeXB0b19zZWN1cml0eV9wYXRjaF9sZXZl"
+    "bBIBMDIUCAEQASAEKA4wAUAASABIAVABWAA="
+)
 
-r = requests.post(url, headers=headers, data=body, timeout=30)
+def load_inbuilt_cdm():
+    return Cdm.from_device(Device(
+        type_=DeviceTypes.ANDROID, security_level=3, flags={},
+        private_key=EMBEDDED_PRIVKEY,
+        client_id=base64.b64decode(EMBEDDED_CLIENT_ID),
+    ))
 
-print(r.status_code)
-print(r.text)
+def run(mpd_url, nl, sdrm):
+    print(f"\n{C_BG}--- ZEE5 WIDEVINE KEY EXTRACTOR (EMBEDDED CDM) ---{C_0}\n")
+    
+    # 1. Fetch MPD
+    print(f"{C_C}→{C_0} Fetching MPD...")
+    headers = {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:109.0) Gecko/20100101 Firefox/116.0'
+    }
+    res = requests.get(mpd_url, headers=headers, verify=False)
+    if res.status_code != 200:
+        print(f"{C_R}✗ MPD fetch failed! HTTP {res.status_code}{C_0}")
+        return
+
+    # 2. Extract PSSH
+    print(f"{C_C}→{C_0} Extracting PSSH from MPD...")
+    pssh_matches = re.findall(r'<cenc:pssh>(.*?)</cenc:pssh>', res.text, re.DOTALL)
+    if not pssh_matches:
+        print(f"{C_R}✗ PSSH not found in MPD!{C_0}")
+        return
+    pssh_b64 = min(pssh_matches, key=len)
+    print(f"{C_G}✓ PSSH Found:{C_0} {pssh_b64[:30]}...")
+
+    # 3. Build Challenge (Using Inbuilt CDM)
+    print(f"{C_C}→{C_0} Building Challenge (using Inbuilt CDM)...")
+    cdm = load_inbuilt_cdm()
+    session_id = cdm.open()
+    challenge = cdm.get_license_challenge(session_id, PSSH(pssh_b64))
+    
+    # 4. Send to License Server
+    print(f"{C_C}→{C_0} Sending challenge to ZEE5 License Server...")
+    lic_url = 'https://spapi.zee5.com/widevine/getLicense'
+    lic_headers = {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:109.0) Gecko/20100101 Firefox/116.0',
+        'Accept': '*/*',
+        'Content-Type': 'application/octet-stream',
+        'Referer': 'https://www.zee5.com/',
+        'Origin': 'https://www.zee5.com',
+        'nl': nl,
+        'customdata': sdrm  # ZEE5 uses sdrm as customdata
+    }
+    
+    lic_res = requests.post(lic_url, data=challenge, headers=lic_headers, verify=False)
+    
+    if lic_res.status_code != 200:
+        print(f"{C_R}✗ License HTTP {lic_res.status_code}{C_0}")
+        print(f"{C_D}Response: {lic_res.text}{C_0}")
+        return
+        
+    print(f"{C_G}✓ License Received!{C_0}")
+
+    # 5. Parse Keys
+    print(f"{C_C}→{C_0} Parsing Keys...\n")
+    cdm.parse_license(session_id, lic_res.content)
+    
+    keys = []
+    for key in cdm.get_keys(session_id):
+        if key.type == 'CONTENT':
+            keys.append(f"{key.kid.hex}:{key.key.hex()}")
+            
+    cdm.close(session_id)
+
+    # Print Output
+    print(f"{C_BG}=== EXTRACTED KEYS (CK) ==={C_0}")
+    if not keys:
+        print(f"{C_R}No content keys found.{C_0}")
+    for k in keys:
+        print(f"{C_W}{k}{C_0}")
+        
+    print(f"\n{C_BG}=== MP4DECRYPT ARGS ==={C_0}")
+    for k in keys:
+        print(f"--key {k}")
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser()
+    p.add_argument("--mpd", "-m", required=True, help="MPD URL")
+    p.add_argument("--nl", required=True, help="nl header value")
+    p.add_argument("--sdrm", "-c", required=True, help="sdrm value (this is customdata)")
+    args = p.parse_args()
+    
+    run(args.mpd, args.nl, args.sdrm)
