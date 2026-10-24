@@ -1,17 +1,192 @@
 # -*- coding: utf-8 -*-
-import sys, os, re, base64, argparse
+"""
+ZEE5 Widevine Key Extractor  v3
+───────────────────────────────
+ZEE5 MPD me PSSH seedha <cenc:pssh> tag me hota hai, lekin agar na mile
+to audio media segment se fallback nikalta hai.
+
+Usage:
+  python zee5_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" \
+      --nl "<NL_VALUE>" --sdrm "<SDRM_VALUE>"
+  python zee5_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" \
+      --nl "<NL>" --sdrm "<SDRM>" --wvd device.wvd
+  python zee5_extract.py --mpd "<MPD_URL>" --license "<LICENSE_URL>" \
+      --nl "<NL>" --sdrm "<SDRM>" --cookie "session=..."
+"""
+import sys, os, re, base64, json, time, argparse, uuid
+if sys.platform == "win32":
+    os.environ.setdefault("PYTHONIOENCODING", "utf-8")
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
 import requests, urllib3
-from pywidevine.cdm import Cdm
+import xml.etree.ElementTree as ET
+urllib3.disable_warnings()
+from pywidevine import Cdm
 from pywidevine.device import Device, DeviceTypes
 from pywidevine.pssh import PSSH
-
-urllib3.disable_warnings()
-
-# Colors
-C_G="\033[92m"; C_C="\033[96m"; C_R="\033[91m"; C_W="\033[97m"; C_D="\033[90m"; C_0="\033[0m"; C_BG="\033[1;92m"
+from pathlib import Path
+from urllib.parse import urlparse
 
 # ═══════════════════════════════════════════════════════════════════
-# INBUILT CDM (RSA Private Key & Client ID)
+# COLORS
+# ═══════════════════════════════════════════════════════════════════
+C_R="\033[91m"; C_G="\033[92m"; C_Y="\033[93m"; C_C="\033[96m"
+C_W="\033[97m"; C_D="\033[90m"; C_0="\033[0m"
+C_BG="\033[1;92m"; C_BY="\033[1;93m"
+
+def ok(m,d=""):   print(f"  {C_G}✓{C_0}  {m}  {C_D}{d}{C_0}")
+def info(m,d=""): print(f"  {C_C}→{C_0}  {m}  {C_D}{d}{C_0}")
+def warn(m,d=""): print(f"  {C_Y}!{C_0}  {m}  {C_D}{d}{C_0}")
+def err(m,d=""):  print(f"  {C_R}✗{C_0}  {m}  {C_D}{d}{C_0}")
+def sep():        print(f"  {C_D}{'═'*66}{C_0}")
+
+WV_SYS_ID = bytes.fromhex("edef8ba979d64acea3c827dcd51d21ed")
+MPD_NS = "{urn:mpeg:dash:schema:mpd:2011}"
+
+# ═══════════════════════════════════════════════════════════════════
+# HEADERS — ZEE5 Android TV app (spapi.zee5.com widevine license)
+# ═══════════════════════════════════════════════════════════════════
+USER_AGENT_ZEE5 = ("Zee5/4.55.1 (Linux;Android 9) "
+                   "ExoPlayerLib/2.18.1")
+
+def build_zee5_headers(license_url, nl, sdrm,
+                       cookie=None, extra_headers=None):
+    """ZEE5 widevine license request ke liye headers (sdrm header)."""
+    host = urlparse(license_url).netloc
+    h = {
+        "Host":            host,
+        "Content-Type":    "application/octet-stream",
+        "User-Agent":      USER_AGENT_ZEE5,
+        "Accept":          "*/*",
+        "Accept-Encoding": "gzip",
+        "nl":              nl,
+        "sdrm":            sdrm,          # <-- customdata → sdrm
+    }
+    if cookie:
+        h["Cookie"] = cookie
+    if extra_headers:
+        h.update(extra_headers)
+    return h
+
+def segment_headers(cookie=None):
+    """MPD / segment download ke liye headers."""
+    h = {
+        "accept":     "*/*",
+        "User-Agent": USER_AGENT_ZEE5,
+    }
+    if cookie:
+        h["Cookie"] = cookie
+    return h
+
+# ═══════════════════════════════════════════════════════════════════
+# PSSH / KID EXTRACTION
+# ═══════════════════════════════════════════════════════════════════
+def format_kid(kid_hex):
+    if not kid_hex or len(kid_hex) < 32:
+        return None
+    return (f"{kid_hex[0:8]}-{kid_hex[8:12]}-{kid_hex[12:16]}-"
+            f"{kid_hex[16:20]}-{kid_hex[20:32]}")
+
+def extract_kid_from_bytes(data, source):
+    """Media segment se PSSH/KID nikalne ka fallback logic."""
+    hex_content = data.hex()
+    off = hex_content.find("70737368")  # "pssh"
+    if off == -1:
+        return None
+    hdr_size = int(hex_content[off - 8:off], 16)
+    pssh_hex = hex_content[off - 8: off - 8 + hdr_size * 2]
+    if len(pssh_hex) < 100:
+        return None
+    kid_hex = pssh_hex[68:68 + 32]
+    new_pssh_hex = ("0000003270737368" "00000000"
+                    "edef8ba979d64acea3c827dcd51d21ed"
+                    "000000121210" + kid_hex)
+    return {
+        "pssh":     base64.b64encode(bytes.fromhex(new_pssh_hex)).decode(),
+        "kid":      format_kid(kid_hex),
+        "kid_hex":  kid_hex,
+        "source":   source,
+    }
+
+def extract_pssh_kid(mpd_content, mpd_url, cookie=None):
+    """ZEE5 MPD me PSSH direct hota hai; fallback audio segment."""
+
+    # 1) Direct PSSH in MPD (ZEE5 ka normal case)
+    m = re.search(r'<cenc:pssh[^>]*>([^<]+)</cenc:pssh>', mpd_content)
+    if m:
+        k = re.search(r'cenc:default_KID="([^"]+)"', mpd_content)
+        kid = k.group(1).replace('-', '').lower() if k else None
+        ok("PSSH found directly in MPD")
+        return {"pssh": m.group(1).strip(), "kid": format_kid(kid),
+                "kid_hex": kid, "source": "MPD"}
+
+    # 2) Fallback: audio media segment se nikalna
+    warn("No PSSH in MPD — falling back to audio media segment...")
+
+    if "?" in mpd_url:
+        base_path, query = mpd_url.split("?", 1)
+    else:
+        base_path, query = mpd_url, ""
+    base_dir = base_path.rsplit("/", 1)[0]
+
+    try:
+        root = ET.fromstring(mpd_content)
+    except Exception as e:
+        err("XML parse failed", str(e))
+        return None
+
+    for period in root.iter(f"{MPD_NS}Period"):
+        for aset in period.iter(f"{MPD_NS}AdaptationSet"):
+            if aset.get("contentType") != "audio":
+                continue
+            for rep in aset.iter(f"{MPD_NS}Representation"):
+                template = rep.find(f"{MPD_NS}SegmentTemplate")
+                if template is None:
+                    continue
+
+                media     = template.get("media", "")
+                start_num = int(template.get("startNumber", 0))
+
+                tl = template.find(f"{MPD_NS}SegmentTimeline")
+                if tl is not None:
+                    s = tl.find(f"{MPD_NS}S")
+                    if s is not None:
+                        start_num += int(s.get("r", 0))
+
+                rep_id = rep.get("id", "")
+                media_filled = (media.replace("$RepresentationID$", rep_id)
+                                     .replace("$Number$", str(start_num)))
+
+                seg_url = f"{base_dir}/dash/{media_filled}"
+                if query:
+                    sep_c = "&" if "?" in seg_url else "?"
+                    seg_url = f"{seg_url}{sep_c}{query}"
+
+                info("Downloading audio media segment...")
+                print(f"      {C_D}{seg_url[:110]}...{C_0}")
+
+                try:
+                    r = requests.get(seg_url,
+                                     headers=segment_headers(cookie),
+                                     timeout=25, verify=False)
+                except Exception as e:
+                    warn("Segment fetch error", str(e)[:60])
+                    continue
+
+                info("Segment status",
+                     f"HTTP {r.status_code}  {len(r.content):,} bytes")
+                if r.status_code != 200 or not r.content:
+                    continue
+
+                result = extract_kid_from_bytes(r.content, "media-segment")
+                if result:
+                    return result
+
+    return None
+
+# ═══════════════════════════════════════════════════════════════════
+# CDM (embedded L3 fallback)
 # ═══════════════════════════════════════════════════════════════════
 EMBEDDED_PRIVKEY = """-----BEGIN RSA PRIVATE KEY-----
 MIIEowIBAAKCAQEA4dEBkfGhaiEflwtV1eUZg2QMSazx4EzTttdAeggxzfaGD0rF
@@ -76,90 +251,176 @@ EMBEDDED_CLIENT_ID = (
     "bBIBMDIUCAEQASAEKA4wAUAASABIAVABWAA="
 )
 
-def load_inbuilt_cdm():
+def load_cdm(wvd=None):
+    if wvd and Path(wvd).exists():
+        ok("WVD loaded", wvd)
+        return Cdm.from_device(Device.load(wvd))
+    p = Path(__file__).parent / "device.wvd"
+    if p.exists():
+        ok("WVD loaded", str(p))
+        return Cdm.from_device(Device.load(str(p)))
+    info("using embedded L3 device")
     return Cdm.from_device(Device(
         type_=DeviceTypes.ANDROID, security_level=3, flags={},
         private_key=EMBEDDED_PRIVKEY,
         client_id=base64.b64decode(EMBEDDED_CLIENT_ID),
     ))
 
-def run(mpd_url, nl, sdrm):
-    print(f"\n{C_BG}--- ZEE5 WIDEVINE KEY EXTRACTOR (EMBEDDED CDM) ---{C_0}\n")
-    
-    # 1. Fetch MPD
-    print(f"{C_C}→{C_0} Fetching MPD...")
-    headers = {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:109.0) Gecko/20100101 Firefox/116.0'
-    }
-    res = requests.get(mpd_url, headers=headers, verify=False)
-    if res.status_code != 200:
-        print(f"{C_R}✗ MPD fetch failed! HTTP {res.status_code}{C_0}")
-        return
+# ═══════════════════════════════════════════════════════════════════
+# HELPERS
+# ═══════════════════════════════════════════════════════════════════
+def to_hex(v):
+    if v is None: return ""
+    if isinstance(v, (bytes, bytearray)): return v.hex()
+    return str(v).replace("-", "").lower()
 
-    # 2. Extract PSSH
-    print(f"{C_C}→{C_0} Extracting PSSH from MPD...")
-    pssh_matches = re.findall(r'<cenc:pssh>(.*?)</cenc:pssh>', res.text, re.DOTALL)
-    if not pssh_matches:
-        print(f"{C_R}✗ PSSH not found in MPD!{C_0}")
-        return
-    pssh_b64 = min(pssh_matches, key=len)
-    print(f"{C_G}✓ PSSH Found:{C_0} {pssh_b64[:30]}...")
+def b64url(h):
+    return base64.urlsafe_b64encode(bytes.fromhex(h)).rstrip(b"=").decode()
 
-    # 3. Build Challenge (Using Inbuilt CDM)
-    print(f"{C_C}→{C_0} Building Challenge (using Inbuilt CDM)...")
-    cdm = load_inbuilt_cdm()
-    session_id = cdm.open()
-    challenge = cdm.get_license_challenge(session_id, PSSH(pssh_b64))
-    
-    # 4. Send to License Server
-    print(f"{C_C}→{C_0} Sending challenge to ZEE5 License Server...")
-    lic_url = 'https://spapi.zee5.com/widevine/getLicense'
-    lic_headers = {
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:109.0) Gecko/20100101 Firefox/116.0',
-        'Accept': '*/*',
-        'Content-Type': 'application/octet-stream',
-        'Referer': 'https://www.zee5.com/',
-        'Origin': 'https://www.zee5.com',
-        'nl': nl,
-        'customdata': sdrm  # ZEE5 uses sdrm as customdata
-    }
-    
-    lic_res = requests.post(lic_url, data=challenge, headers=lic_headers, verify=False)
-    
-    if lic_res.status_code != 200:
-        print(f"{C_R}✗ License HTTP {lic_res.status_code}{C_0}")
-        print(f"{C_D}Response: {lic_res.text}{C_0}")
-        return
-        
-    print(f"{C_G}✓ License Received!{C_0}")
+# ═══════════════════════════════════════════════════════════════════
+# MAIN FLOW
+# ═══════════════════════════════════════════════════════════════════
+def run(mpd_url, license_url, nl, sdrm, wvd=None, cookie=None):
+    print(f"""
+ {C_BG}╔══════════════════════════════════════════════════════════╗
+ ║        ZEE5  —  WIDEVINE KEY EXTRACTOR  v3              ║
+ ║        nl + sdrm  header based flow                     ║
+ ╚══════════════════════════════════════════════════════════╝{C_0}
+""")
+    sess = requests.Session()
+    sess.verify = False
 
-    # 5. Parse Keys
-    print(f"{C_C}→{C_0} Parsing Keys...\n")
-    cdm.parse_license(session_id, lic_res.content)
-    
-    keys = []
-    for key in cdm.get_keys(session_id):
-        if key.type == 'CONTENT':
-            keys.append(f"{key.kid.hex}:{key.key.hex()}")
-            
-    cdm.close(session_id)
+    sep()
+    info("MPD URL", mpd_url[:90] + ("..." if len(mpd_url) > 90 else ""))
+    info("License URL", license_url[:90] + ("..." if len(license_url) > 90 else ""))
+    info("nl header", (nl[:60] + "...") if len(nl) > 60 else nl)
+    info("sdrm", (sdrm[:60] + "...") if len(sdrm) > 60 else sdrm)
+    sep()
 
-    # Print Output
-    print(f"{C_BG}=== EXTRACTED KEYS (CK) ==={C_0}")
-    if not keys:
-        print(f"{C_R}No content keys found.{C_0}")
-    for k in keys:
-        print(f"{C_W}{k}{C_0}")
-        
-    print(f"\n{C_BG}=== MP4DECRYPT ARGS ==={C_0}")
-    for k in keys:
-        print(f"--key {k}")
+    # ── STEP 1: Fetch MPD ─────────────────────────────────────────
+    print()
+    info("STEP 1 — Fetching MPD...")
+    try:
+        r = sess.get(mpd_url, headers=segment_headers(cookie), timeout=25)
+    except Exception as e:
+        err("MPD request failed", str(e)); return
+    if r.status_code != 200:
+        err(f"MPD fetch failed: HTTP {r.status_code}"); return
+    ok("MPD fetched", f"{len(r.text):,} bytes")
+
+    # ── STEP 2: Extract PSSH + KID ────────────────────────────────
+    print()
+    info("STEP 2 — Extracting PSSH + KID...")
+    pssh_data = extract_pssh_kid(r.text, mpd_url, cookie)
+    if not pssh_data:
+        err("PSSH/KID extraction failed from all sources!"); return
+
+    pssh_b64 = pssh_data["pssh"]
+    kid_hex  = pssh_data["kid_hex"]
+
+    print()
+    print(f" {C_BY}┌─── PSSH / KID ───────────────────────────────────────{C_0}")
+    print(f" {C_BY}│{C_0} PSSH b64:  {C_G}{pssh_b64}{C_0}")
+    print(f" {C_BY}│{C_0} KID fmt :  {C_G}{pssh_data['kid']}{C_0}")
+    print(f" {C_BY}│{C_0} KID hex :  {C_G}{kid_hex}{C_0}")
+    print(f" {C_BY}│{C_0} Source  :  {C_C}{pssh_data['source']}{C_0}")
+    print(f" {C_BY}└───────────────────────────────────────────────────────{C_0}")
+
+    # ── STEP 3: Build challenge ───────────────────────────────────
+    print()
+    info("STEP 3 — Building Widevine challenge...")
+    cdm = load_cdm(wvd)
+    sid = cdm.open()
+    try:
+        challenge = cdm.get_license_challenge(sid, PSSH(pssh_b64))
+        ok("Challenge built", f"{len(challenge):,} bytes")
+
+        # ── STEP 4: POST to ZEE5 license ──────────────────────────
+        info("STEP 4 — POST to ZEE5 license server...")
+        lic_headers = build_zee5_headers(license_url, nl, sdrm, cookie)
+
+        print()
+        print(f" {C_BY}┌─── License Request ──────────────────────────────────{C_0}")
+        print(f" {C_BY}│{C_0} URL:     {C_W}{license_url[:70]}{C_0}")
+        print(f" {C_BY}│{C_0} Body:    {C_W}Widevine challenge ({len(challenge)} bytes){C_0}")
+        for k, v in lic_headers.items():
+            print(f" {C_BY}│{C_0} {C_D}{k:15s}{C_0} {C_W}{str(v)[:55]}{C_0}")
+        print(f" {C_BY}└───────────────────────────────────────────────────────{C_0}")
+
+        t0 = time.perf_counter()
+        rl = sess.post(license_url, data=challenge, headers=lic_headers, timeout=40)
+        dt = time.perf_counter() - t0
+
+        if rl.status_code != 200:
+            err(f"License HTTP {rl.status_code}", f"{dt:.2f}s")
+            try: print(f"  {C_R}Response: {rl.text[:400]}{C_0}")
+            except: pass
+            return
+
+        ok("License received", f"{len(rl.content):,} bytes in {dt:.2f}s")
+
+        # ── STEP 5: Parse keys ────────────────────────────────────
+        info("STEP 5 — Parsing keys...")
+        cdm.parse_license(sid, rl.content)
+        all_keys = cdm.get_keys(sid)
+
+        pairs = []
+        for k in all_keys:
+            try: kt = k.type.name
+            except: kt = str(k.type)
+            kid2 = to_hex(k.kid); key = to_hex(k.key)
+            if kid2 and key: pairs.append((kid2, key, kt))
+
+        content = [(k, v, t) for k, v, t in pairs if "CONTENT" in t.upper()] or pairs
+
+        print()
+        sep()
+        print(f" {C_BG}  EXTRACTED KEYS ({len(content)} keys)  {C_0}")
+        sep()
+        print()
+        for kid2, key, kt in content:
+            print(f"  {C_G}{kid2}{C_0}:{C_W}{key}{C_0}  {C_D}[{kt}]{C_0}")
+
+        print()
+        sep()
+
+        ck = [{"kty":"oct","kid":b64url(k),"k":b64url(v)} for k,v,_ in content]
+        print(f"\n {C_BY}ClearKey JSON:{C_0}")
+        print(f" {C_D}{json.dumps({'keys':ck,'type':'temporary'}, indent=2)}{C_0}")
+
+        print(f"\n {C_BY}mp4decrypt:{C_0}")
+        for kid2, key, _ in content:
+            print(f"  {C_D}--key {kid2}:{key}{C_0}")
+
+        print(f"\n {C_BY}KID:KEY (paste):{C_0}")
+        lines = [f"{k}:{v}" for k, v, _ in content]
+        for ln in lines: print(f"  {C_W}{ln}{C_0}")
+
+        out = Path("zee5_keys.txt")
+        out.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        print(f"\n  {C_G}✓ Saved: {out.resolve()}{C_0}\n")
+        sep()
+
+    finally:
+        cdm.close(sid)
+
+
+def main():
+    p = argparse.ArgumentParser(
+        description="ZEE5 Widevine Extractor v3 (nl + sdrm headers)")
+    p.add_argument("--mpd", "-m", required=True, help="MPD URL")
+    p.add_argument("--license", "-l",
+                   default="https://spapi.zee5.com/widevine/getLicense",
+                   help="License server URL (default: ZEE5 widevine)")
+    p.add_argument("--nl", required=True,
+                   help="ZEE5 'nl' header value (from DevTools)")
+    p.add_argument("--sdrm", "-s", required=True,
+                   help="ZEE5 'sdrm' header value (from DevTools)")
+    p.add_argument("--wvd", help="Path to .wvd device file")
+    p.add_argument("--cookie", "-c", help="Optional Cookie header")
+    args = p.parse_args()
+    run(args.mpd, args.license, args.nl, args.sdrm, args.wvd, args.cookie)
+
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("--mpd", "-m", required=True, help="MPD URL")
-    p.add_argument("--nl", required=True, help="nl header value")
-    p.add_argument("--sdrm", "-c", required=True, help="sdrm value (this is customdata)")
-    args = p.parse_args()
-    
-    run(args.mpd, args.nl, args.sdrm)
+    main()
