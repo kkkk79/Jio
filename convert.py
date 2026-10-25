@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """
-sonyliv.py — SonyLIV LIVE events lister + per-event stream-link fetcher
-   • Events list: Safari/GET on WEB/IN/MH, live-only filter, logo URLs
-   • Link fetch : Safari/GET (POST fallback) multi-language scanner
-
-Usage:
-   python sonyliv.py                # interactive mode (list → pick → fetch)
-   python sonyliv.py <ASSET_ID>     # direct mode
-   python sonyliv.py <ASSET_ID> HIN # direct + probe lang
+sonyliv.py — Live events lister (Android app API) + per-event stream-link fetcher (Safari web API)
+   python sonyliv.py                 # interactive
+   python sonyliv.py <ASSET_ID>      # direct
+   python sonyliv.py <ASSET_ID> HIN
+   python sonyliv.py --debug         # verbose HTTP logging
 """
 
-import sys, json, uuid, time, secrets, gzip, zlib, re
+import sys, json, uuid, time, secrets, gzip, zlib, re, os
 import requests
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -20,17 +17,25 @@ APIV2  = "https://apiv2.sonyliv.com"
 APIV3  = "https://apiv3.sonyliv.com"
 ORIGIN = "https://www.sonyliv.com"
 
+REGION             = os.environ.get("SONYLIV_REGION", "MH")  # MH/DL/KA/TN...
 DEFAULT_PROBE_LANG = "HIN"
 REQUEST_DELAY      = 0.8
 DAI_URL_TEMPLATE   = "https://dai.google.com/ssai/event/{key}/master.m3u8"
 
-TRAY_SPORTS   = f"{APIV3}/AGL/4.9/R/ENG/WEB/IN/MH/TRAY/EXTCOLLECTION/3937924064"
-TRAY_TRENDING = f"{APIV3}/AGL/4.9/R/ENG/WEB/IN/MH/TRAY/EXTCOLLECTION/9014016"
-LIVELISTING   = f"{APIV2}/AGL/1.4/R/ENG/WEB/IN/MH/LIVE/LIVELISTING"
+# ── Android-app identity (for TRAY / LIVELISTING / GETTOKEN) ──
+APP_VERSION_A = "6.12.35"
+BUILD_A       = "10491"
+UA_ANDROID    = ("com.onemainstream.sonyliv.android/8.95 "
+                 "(Android 7.1.2; en_IN; AFTMM; Build/NS6281 )")
 
+# ── Safari identity (ONLY for VIDEOURL/VOD stream fetch) ──
 UA_SAFARI = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
              "AppleWebKit/605.1.15 (KHTML, like Gecko) "
              "Version/17.0 Safari/605.1.15")
+
+TRAY_SPORTS   = f"{APIV3}/AGL/4.9/R/ENG/WEB/IN/{REGION}/TRAY/EXTCOLLECTION/3937924064"
+TRAY_TRENDING = f"{APIV3}/AGL/4.9/R/ENG/WEB/IN/{REGION}/TRAY/EXTCOLLECTION/9014016"
+LIVELISTING   = f"{APIV2}/AGL/1.4/R/ENG/WEB/IN/{REGION}/LIVE/LIVELISTING"
 
 NON_LIVE_RE = re.compile(
     r"(highlights?|interview|preview|recap|top\s*moments?|best\s*of|"
@@ -41,6 +46,7 @@ NON_LIVE_RE = re.compile(
     re.I,
 )
 
+DEBUG = False
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  UTIL
@@ -59,55 +65,71 @@ def _decode(data: bytes) -> str:
             return data.decode("utf-8", errors="replace")
 
 
+def _dbg(*a):
+    if DEBUG:
+        print("    [dbg]", *a)
+
+
+def _save(name: str, text: str):
+    if DEBUG:
+        with open(name, "w", encoding="utf-8") as f:
+            f.write(text)
+
+
 # ═══════════════════════════════════════════════════════════════════════════
-#  SAFARI HEADERS (used for BOTH event fetch and link fetch)
+#  EVENT FETCH (Android-app headers — SAME as original working script)
 # ═══════════════════════════════════════════════════════════════════════════
-def _safari_headers(device_id: str, extra: dict = None) -> dict:
+def _android_headers(device_id: str, sec_tok: str = "") -> dict:
     h = {
-        "host": "apiv2.sonyliv.com",
-        "accept": "*/*",
-        "accept-language": "en-IN,en;q=0.9",
-        "accept-encoding": "gzip, deflate, br",
-        "user-agent": UA_SAFARI,
-        "referer": ORIGIN + "/",
-        "origin": ORIGIN,
-        "connection": "keep-alive",
-        "sec-fetch-site": "same-site",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-dest": "empty",
-        "device_id": device_id,
-        "advertiserid": device_id,
-        "app_version": "3.8.14",
-        "x-via-device": "true",
-        "content-type": "application/json",
+        "User-Agent":      UA_ANDROID,
+        "Accept":          "application/json, text/plain, */*",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept-Language": "en-IN,en-US;q=0.9",
+        "Origin":          ORIGIN,
+        "Referer":         ORIGIN + "/",
+        "x-via-device":    "true",
+        "app_version":     APP_VERSION_A,
+        "build_number":    BUILD_A,
+        "device_id":       device_id,
+        "session_id":      f"{secrets.token_hex(16)}-{int(time.time()*1000)}",
     }
-    if extra:
-        h.update(extra)
+    if sec_tok:
+        h["security_token"] = sec_tok
     return h
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  EVENT FETCHING
-# ═══════════════════════════════════════════════════════════════════════════
-def _http_get_json(url: str, sec_tok: str = "", device_id: str = None):
+def _http_get_json(url: str, sec_tok: str = "", device_id: str = None,
+                   tag: str = "") -> dict | None:
     device_id = device_id or gen_device_id()
-    h = _safari_headers(device_id, {"accept": "application/json, text/plain, */*"})
-    if sec_tok:
-        h["security_token"] = sec_tok
+    h = _android_headers(device_id, sec_tok)
     try:
         r = requests.get(url, headers=h, timeout=25)
-        return json.loads(_decode(r.content))
-    except Exception:
+        _dbg(f"{tag}: HTTP {r.status_code} len={len(r.content)} url={url[:110]}")
+        if r.status_code != 200:
+            print(f"    [!] {tag}: HTTP {r.status_code}")
+            _save(f"dbg_{tag}_err.txt", r.text[:2000])
+            return None
+        txt = _decode(r.content)
+        _save(f"dbg_{tag}.json", txt)
+        return json.loads(txt)
+    except Exception as e:
+        print(f"    [!] {tag}: {type(e).__name__}: {e}")
         return None
 
 
-def _get_sec_tok():
+def _get_sec_tok() -> str:
     url = f"{APIV2}/AGL/1.5/A/ENG/FIRE_TV/IN/GETTOKEN"
     try:
-        r = requests.get(url, headers={"Host": "apiv2.sonyliv.com",
-                                       "User-Agent": UA_SAFARI}, timeout=15)
-        return json.loads(_decode(r.content)).get("resultObj") or ""
-    except Exception:
+        r = requests.get(url, headers={
+            "Host": "apiv2.sonyliv.com",
+            "User-Agent": "okhttp/3.14.9",
+        }, timeout=15)
+        _dbg(f"GETTOKEN: HTTP {r.status_code}")
+        tok = json.loads(_decode(r.content)).get("resultObj") or ""
+        _dbg(f"GETTOKEN result: {tok[:40]}...")
+        return tok
+    except Exception as e:
+        print(f"    [!] GETTOKEN: {type(e).__name__}: {e}")
         return ""
 
 
@@ -163,23 +185,31 @@ def _walk(containers, out, live_only=True):
         })
 
 
-def _fetch_tray(base_url, sec_tok, device_id, live_only=True):
+def _fetch_tray(base_url, sec_tok, device_id, tag, live_only=True):
     url = f"{base_url}?layout=portrait_layout&SSR=false&from=0&to=30&kids_safe=false"
-    data = _http_get_json(url, sec_tok, device_id)
-    if not data or data.get("resultCode") != "OK":
+    data = _http_get_json(url, sec_tok, device_id, tag)
+    if not data:
+        return []
+    if data.get("resultCode") != "OK":
+        print(f"    [!] {tag}: resultCode={data.get('resultCode')}")
         return []
     out = []
     _walk((data.get("resultObj") or {}).get("containers") or [], out, live_only)
+    print(f"    [+] {tag}: {len(out)} item(s)")
     return out
 
 
 def _fetch_livelisting(sec_tok, device_id):
     url = f"{LIVELISTING}?SSR=false&from=0&to=30&kids_safe=false"
-    data = _http_get_json(url, sec_tok, device_id)
-    if not data or data.get("resultCode") != "OK":
+    data = _http_get_json(url, sec_tok, device_id, "livelisting")
+    if not data:
+        return []
+    if data.get("resultCode") != "OK":
+        print(f"    [!] livelisting: resultCode={data.get('resultCode')}")
         return []
     out = []
     _walk((data.get("resultObj") or {}).get("containers") or [], out, True)
+    print(f"    [+] livelisting: {len(out)} item(s)")
     return out
 
 
@@ -201,16 +231,22 @@ def _is_real_live_match(item):
 
 
 def get_live_events(device_id: str):
+    print(f"[*] Region: {REGION}")
     sec_tok = _get_sec_tok()
+    print(f"[*] Security token: {'OK' if sec_tok else 'MISSING'}\n")
+
     items = []
-    items.extend(_fetch_tray(TRAY_SPORTS,   sec_tok, device_id, True))
-    items.extend(_fetch_tray(TRAY_TRENDING, sec_tok, device_id, True))
+    print("[*] Fetching sources...")
+    items.extend(_fetch_tray(TRAY_SPORTS,   sec_tok, device_id, "sports",   True))
+    items.extend(_fetch_tray(TRAY_TRENDING, sec_tok, device_id, "trending", True))
     items.extend(_fetch_livelisting(sec_tok, device_id))
 
     if not items:
-        items.extend(_fetch_tray(TRAY_SPORTS,   sec_tok, device_id, False))
-        items.extend(_fetch_tray(TRAY_TRENDING, sec_tok, device_id, False))
+        print("\n[*] Strict-live empty → retrying without live filter...")
+        items.extend(_fetch_tray(TRAY_SPORTS,   sec_tok, device_id, "sports_rlx",   False))
+        items.extend(_fetch_tray(TRAY_TRENDING, sec_tok, device_id, "trending_rlx", False))
 
+    # Dedupe
     seen, uniq = set(), []
     for it in items:
         if it["id"] in seen:
@@ -218,16 +254,42 @@ def get_live_events(device_id: str):
         seen.add(it["id"])
         uniq.append(it)
 
+    print(f"\n[*] Total unique items: {len(uniq)}")
+
     live = [it for it in uniq if _is_real_live_match(it)]
+    print(f"[*] Strict live matches  : {len(live)}")
+
     if not live:
         live = [it for it in uniq
                 if it.get("live") and not NON_LIVE_RE.search(it.get("title") or "")]
+        print(f"[*] Relaxed live events : {len(live)}")
+
     return live
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  STREAM LINK FETCHER (Safari + GET, POST fallback)
+#  STREAM FETCH (Safari + WEB/IN/MH)
 # ═══════════════════════════════════════════════════════════════════════════
+def _safari_headers(device_id: str) -> dict:
+    return {
+        "accept": "*/*",
+        "accept-language": "en-IN,en;q=0.9",
+        "accept-encoding": "gzip, deflate, br",
+        "user-agent": UA_SAFARI,
+        "referer": ORIGIN + "/",
+        "origin": ORIGIN,
+        "connection": "keep-alive",
+        "sec-fetch-site": "same-site",
+        "sec-fetch-mode": "cors",
+        "sec-fetch-dest": "empty",
+        "device_id": device_id,
+        "advertiserid": device_id,
+        "app_version": "3.8.14",
+        "x-via-device": "true",
+        "content-type": "application/json",
+    }
+
+
 def _build_query(asset_id, audio, device_id):
     return {"audio": audio, "deviceId": device_id,
             "assetId": asset_id, "platform": "web"}
@@ -245,7 +307,7 @@ def _build_post_body(asset_id, device_id):
 
 
 def call_api(asset_id, audio, device_id, save_path=None):
-    url = (f"https://apiv2.sonyliv.com/AGL/5.0/A/ENG/WEB/IN/MH/CONTENT/"
+    url = (f"{APIV2}/AGL/5.0/A/ENG/WEB/IN/{REGION}/CONTENT/"
            f"VIDEOURL/VOD/{asset_id}/freepreview")
     headers = _safari_headers(device_id)
     params  = _build_query(asset_id, audio, device_id)
@@ -281,7 +343,6 @@ def dai_url(key):
 
 
 def fetch_streams(asset_id, probe_lang, device_id):
-    """Multi-language loop → returns results dict."""
     print(f"\n[*] Asset ID   : {asset_id}")
     print(f"[*] Probe Lang : {probe_lang}\n")
 
@@ -324,7 +385,6 @@ def fetch_streams(asset_id, probe_lang, device_id):
         print(f"    DAI URL   : {dai_url(key) or '(no dai_asset_key)'}")
         print(f"    Video URL : {url or '(empty)'}\n")
 
-    # Summary
     print("=" * 70)
     print("SUMMARY  (per language)")
     print("=" * 70)
@@ -349,7 +409,7 @@ def fetch_streams(asset_id, probe_lang, device_id):
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  EVENT LISTING UI
+#  UI
 # ═══════════════════════════════════════════════════════════════════════════
 def _print_events(items):
     if not items:
@@ -373,7 +433,6 @@ def _print_events(items):
 
 
 def _choose_event(items):
-    """Ask user for a number; returns chosen event dict or None."""
     if not items:
         return None
     while True:
@@ -383,7 +442,6 @@ def _choose_event(items):
             print("\n[!] Exiting.")
             return None
         if raw == "0":
-            print("[!] Exit.")
             return None
         if not raw.isdigit():
             print("  [!] Sirf number daalein.")
@@ -398,12 +456,20 @@ def _choose_event(items):
 #  MAIN
 # ═══════════════════════════════════════════════════════════════════════════
 def _parse_cli():
-    if len(sys.argv) >= 2:
-        aid = sys.argv[1].strip()
+    global DEBUG
+    args = [a for a in sys.argv[1:] if not a.startswith("-")]
+    flags = [a for a in sys.argv[1:] if a.startswith("-")]
+
+    if any(f in ("-v", "--debug") for f in flags):
+        DEBUG = True
+        print("[*] Debug mode ON\n")
+
+    if len(args) >= 1:
+        aid = args[0].strip()
         if not aid.isdigit():
             print(f"[!] ASSET_ID must be numeric. Got: {aid!r}")
             sys.exit(1)
-        probe = sys.argv[2].strip().upper() if len(sys.argv) >= 3 else DEFAULT_PROBE_LANG
+        probe = args[1].strip().upper() if len(args) >= 2 else DEFAULT_PROBE_LANG
         return aid, probe
     return None, DEFAULT_PROBE_LANG
 
@@ -412,25 +478,27 @@ def main():
     asset_id, probe_lang = _parse_cli()
     device_id = gen_device_id()
 
-    # ─── Interactive mode: no asset id given → list events first ───
     if not asset_id:
         print("[*] Fetching SonyLIV live events...\n")
         events = get_live_events(device_id)
 
         if not events:
-            print("❌ Koi live event nahi mila. Aap direct ID de sakte hain:")
-            print("   python sonyliv.py <ASSET_ID> [LANG]")
+            print("\n❌ Koi live event nahi mila.")
+            print("   Try karo:")
+            print("     SONYLIV_REGION=DL python sonyliv.py")
+            print("     SONYLIV_REGION=KA python sonyliv.py")
+            print("     python sonyliv.py --debug       (HTTP details)")
+            print("   Ya direct ID do: python sonyliv.py <ASSET_ID> [LANG]")
             sys.exit(1)
 
         _print_events(events)
         chosen = _choose_event(events)
         if not chosen:
+            print("[!] Exit.")
             return
-
         asset_id = chosen["id"]
         print(f"\n[+] Selected: {chosen['title']}  (ID: {asset_id})")
 
-    # ─── Fetch streams for chosen/direct ID ───
     fetch_streams(asset_id, probe_lang, device_id)
 
 
