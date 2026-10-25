@@ -14,9 +14,9 @@ HEADERS = {
     "x-api-key": "OtQoJFYdAy8H8fOARcvXS39GtcvjCfEF8ZGJujRw",
     "authorization": (
         "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9."
-        "eyJwaG9uZU51bWJlciI6Ijk0MTc0MDQ1MzAiLCJPVFRTTVNJRCI6IjY2NzU1MjIyIiwi"
-        "Y291bnRyeUNvZGUiOjkxLCJpYXQiOjE3OTI4OTI3NjksImV4cCI6MTgyNDQyODc2OX0."
-        "gz-ldf4InhfQ-Kos3RfW-T-I_3Bu4abrqY5zRq4QqfU"
+        "eyJwaG9uZU51bWJlciI6Ijk3Mjg2MzM4NzYiLCJPVFRTTVNJRCI6IjE0NDcxMjEwOSIs"
+        "ImNvdW50cnlDb2RlIjo5MSwiaWF0IjoxNzkwODQ0NDkyLCJleHAiOjE4MjIzODA0OTJ9."
+        "RbQ_4heMHl9ASo4ukGjMd1erwoK7ORtXgX_orimyAlY"
     ),
     "accept-encoding": "gzip",
     "user-agent": "okhttp/4.12.0",
@@ -36,15 +36,13 @@ def fetch(url: str):
     print(f"[i] Content-Length: {resp.headers.get('content-length', 'N/A')}")
     print("-" * 60)
 
-    # gzip manually decode (kuch servers requests ke auto-decompress ko bypass karte hain)
     raw = resp.content
     if resp.headers.get("content-encoding", "").lower() == "gzip":
         try:
             raw = gzip.decompress(raw)
         except Exception:
-            pass  # already decompressed
+            pass
 
-    # Agar JSON lage to pretty print
     ctype = resp.headers.get("content-type", "")
     if "json" in ctype:
         try:
@@ -53,14 +51,11 @@ def fetch(url: str):
         except Exception:
             print(raw.decode("utf-8", errors="replace"))
     else:
-        text = raw.decode("utf-8", errors="replace")
-        # Very long lines ko truncate mat karo — poora output dikhao
-        print(text)
+        print(raw.decode("utf-8", errors="replace"))
 
 
 def main():
     if len(sys.argv) < 2:
-        # Argument na ho to interactive input
         print("Usage: python stream.py \"<URL>\"")
         url = input("\nYa abhi URL paste karein: ").strip()
         if not url:
@@ -69,7 +64,6 @@ def main():
     else:
         url = sys.argv[1].strip()
 
-    # Quotes strip (agar user double quotes ke saath paste kare)
     if url.startswith(('"', "'")) and url.endswith(('"', "'")):
         url = url[1:-1]
 
