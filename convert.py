@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
-sonyliv_live_events.py — SonyLiv events + Watcho login + Watcho stream fetch
-Flow: fetch events → print → prompt number → Watcho login → stream URL
+sonyliv_live_events.py — SonyLiv live events → Watcho login → Watcho stream
+Flow: fetch events → print → prompt number → Watcho login → stream API → full response
 """
 
 import base64, gzip, json, os, re, time, uuid, zlib, secrets
 import requests
 import urllib.request as ureq
 
-# ─── WATCHO LOGIN CONFIG ────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  WATCHO LOGIN CONFIG
+# ═══════════════════════════════════════════════════════════════════════════
 GENERATE_URL = "https://sms-prod.dish.watcho.com/v1/generate-otp"
 VERIFY_URL   = "https://sms-prod.dish.watcho.com/v1/login"
 LOGIN_FILE   = "vzy_login.json"
@@ -23,14 +25,18 @@ OTP_HEADERS = {
     "User-Agent":      "okhttp/4.12.0",
 }
 
-# ─── WATCHO STREAM CONFIG ───────────────────────────────────────────────────
-STREAM_API        = "https://vzy-sso.dish.watcho.com/v1/stream"
-STREAM_API_KEY    = "OtQoJFYdAy8H8fOARcvXS39GtcvjCfEF8ZGJujRw"
-STREAM_REF_ID     = "sonyliv05"
-STREAM_CONTENT    = "sonyliv"
+# ═══════════════════════════════════════════════════════════════════════════
+#  WATCHO STREAM CONFIG
+# ═══════════════════════════════════════════════════════════════════════════
+STREAM_API         = "https://vzy-sso.dish.watcho.com/v1/stream"
+STREAM_API_KEY     = "OtQoJFYdAy8H8fOARcvXS39GtcvjCfEF8ZGJujRw"
+STREAM_REF_ID      = "sonyliv05"
+STREAM_CONTENT     = "sonyliv"
 STREAM_ENTITLEMENT = "2404171500310245159"
 
-# ─── SONYLIV EVENT CONFIG ───────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  SONYLIV EVENT CONFIG
+# ═══════════════════════════════════════════════════════════════════════════
 APIV2  = "https://apiv2.sonyliv.com"
 APIV3  = "https://apiv3.sonyliv.com"
 ORIGIN = "https://www.sonyliv.com"
@@ -61,7 +67,9 @@ SPORT_KW = {
 }
 
 
-# ─── HELPERS ────────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  HELPERS
+# ═══════════════════════════════════════════════════════════════════════════
 def _decode(data: bytes) -> str:
     try:
         return gzip.decompress(data).decode("utf-8", errors="replace")
@@ -87,7 +95,9 @@ def decode_jwt_payload(token: str) -> dict:
         return {}
 
 
-# ─── WATCHO LOGIN ───────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  WATCHO LOGIN
+# ═══════════════════════════════════════════════════════════════════════════
 def _post_json(url: str, body: dict) -> requests.Response:
     payload = json.dumps(body, separators=(",", ":"))
     headers = dict(OTP_HEADERS)
@@ -177,14 +187,16 @@ def ensure_watcho_login() -> dict:
     return data
 
 
-# ─── WATCHO STREAM FETCH ────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  WATCHO STREAM FETCH  (FULL response print)
+# ═══════════════════════════════════════════════════════════════════════════
 def fetch_watcho_stream(login_data: dict, event_id: str) -> str | None:
     """
-    Watcho stream API hit karke stream URL nikaalo.
-    - userId       : login ke result.user.id se
-    - deviceId     : udid + "_" + OTTSMSID (JWT se decode)
-    - pid          : selected event ka content ID
-    - authorization: login ka hz token
+    Watcho stream API hit → FULL response print → stream_url extract.
+      userId        = login ke result.user.id
+      deviceId      = udid + "_" + OTTSMSID (JWT se)
+      pid           = event ID
+      authorization = hz token
     """
     inner   = login_data.get("data", {})
     hz      = inner.get("hz", "")
@@ -195,7 +207,6 @@ def fetch_watcho_stream(login_data: dict, event_id: str) -> str | None:
         print("❌ Login data incomplete (hz/udid/user_id missing)")
         return None
 
-    # deviceId = udid + "_" + OTTSMSID (JWT payload se)
     payload   = decode_jwt_payload(hz)
     ottsmsid  = str(payload.get("OTTSMSID", "")).strip()
     device_id = f"{udid}_{ottsmsid}" if ottsmsid else udid
@@ -222,38 +233,50 @@ def fetch_watcho_stream(login_data: dict, event_id: str) -> str | None:
     }
 
     print(f"→ Watcho stream API hit...")
-    print(f"   pid={event_id}  userId={user_id}  deviceId={device_id}")
+    print(f"   pid={event_id}  userId={user_id}")
+    print(f"   deviceId={device_id}\n")
 
     try:
         resp = requests.get(STREAM_API, params=params, headers=headers, timeout=15)
         resp.raise_for_status()
-        data = resp.json()
     except requests.exceptions.RequestException as e:
         print(f"❌ Stream API error: {e}")
         return None
+
+    # ── FULL RAW RESPONSE ───────────────────────────────────────────────────
+    print("╔" + "═" * 68 + "╗")
+    print(f"║ HTTP {resp.status_code}  ({len(resp.content)} bytes)")
+    print("╚" + "═" * 68 + "╝\n")
+    print(f"Request URL:\n{resp.url}\n")
+
+    try:
+        data = resp.json()
+        print("Response JSON:")
+        print(json.dumps(data, indent=2, ensure_ascii=False))
     except ValueError:
-        print(f"❌ Response JSON parse fail. Raw: {resp.text[:200]}")
+        data = None
+        print("Response (raw text):")
+        print(resp.text)
+    print()
+
+    if data is None:
         return None
 
-    # Try common response shapes
+    # ── stream_url extract (multiple shapes) ────────────────────────────────
     stream_url = (
-        data.get("streams", {})
-            .get("streamData", {})
-            .get("stream_url")
+        (data.get("streams") or {}).get("streamData", {}).get("stream_url")
+        or (data.get("data") or {}).get("streams", {}).get("streamData", {}).get("stream_url")
+        or (data.get("data") or {}).get("streamData", {}).get("stream_url")
         or data.get("streamData", {}).get("stream_url")
         or data.get("stream_url")
         or data.get("streamUrl")
     )
-
-    if not stream_url:
-        print("❌ stream_url response me nahi mila. Full response:")
-        print(json.dumps(data, indent=2)[:1000])
-        return None
-
     return stream_url
 
 
-# ─── SONYLIV EVENT FETCHING ─────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  SONYLIV EVENT FETCHING (silent)
+# ═══════════════════════════════════════════════════════════════════════════
 def _http_get(url, sec_tok=""):
     h = {
         "User-Agent":      UA_ANDROID,
@@ -421,14 +444,19 @@ def print_events(items):
         print()
 
 
-# ─── MAIN ───────────────────────────────────────────────────────────────────
+# ═══════════════════════════════════════════════════════════════════════════
+#  MAIN
+# ═══════════════════════════════════════════════════════════════════════════
 def main():
+    # 1) Fetch events (silent)
     items = get_live_events()
-    print_events(items)
 
+    # 2) Print events
+    print_events(items)
     if not items:
         return
 
+    # 3) Prompt for event number
     print()
     choice = input("Event number daalo (ya Q quit): ").strip()
     if not choice or choice.upper() in ("Q", "QUIT", "EXIT"):
@@ -445,18 +473,24 @@ def main():
     print(f"\n✓ Selected: {selected['title']}")
     print(f"  ID: {selected['id']}\n")
 
-    # ── Watcho login ──
+    # 4) Watcho login (cached or fresh OTP)
     print("[Watcho login]\n")
     login_data = ensure_watcho_login()
 
-    # ── Watcho stream fetch ──
+    # 5) Watcho stream API (full response + stream URL)
     print()
     stream_url = fetch_watcho_stream(login_data, selected["id"])
 
+    # 6) Final extracted stream URL
     if stream_url:
-        print(f"\n✅ Stream URL:\n{stream_url}\n")
+        print(f"╔{'═'*68}╗")
+        print(f"║ ✅ EXTRACTED STREAM URL")
+        print(f"╚{'═'*68}╝")
+        print(stream_url)
+        print()
     else:
-        print("\n❌ Stream URL nahi mila.")
+        print("⚠️  stream_url response ke expected path me nahi mila.")
+        print("   Upar full response dekh ke structure verify karo.\n")
 
 
 if __name__ == "__main__":
