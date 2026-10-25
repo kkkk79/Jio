@@ -18,7 +18,7 @@ API_KEY    = "xHQ3Gdzbqp57D6Smu1a1fnJwEfo190H5oHTUHy43"
 
 STREAM_PARAMS_BASE = {
     "contentPartner": "fancode",
-    "scheme":         "fairplay",
+    "scheme":         "widevine",
     "deviceType":     "android",
     "isDrm":          "true",
     "isLinear":       "false",
