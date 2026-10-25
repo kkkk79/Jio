@@ -1,21 +1,145 @@
 #!/usr/bin/env python3
 """
-sonyliv_live_events.py — SonyLiv live events → Watcho login → Watcho stream
-Prints only: (1) server stream_url  (2) Google DAI URL built from adKey
+Self-encrypting script.
+
+First run  : python script.py --encrypt <KEY>   → encrypts payload, destroys plaintext
+After that : python script.py <KEY>             → decrypts & runs
+No / wrong : error
 """
 
+import base64, hashlib, os, re, sys
+
+_ERR        = "TU FIKAR KYU KARTA HAI MERA BACCHA HAI TU"
+_MARK_START = "# ///PAYLOAD_START///"
+_MARK_END   = "# ///PAYLOAD_END///"
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  WRAPPER
+# ═══════════════════════════════════════════════════════════════════════════
+def _self_path() -> str:
+    return os.path.abspath(__file__)
+
+
+def _read_self() -> str:
+    with open(_self_path(), "r", encoding="utf-8") as f:
+        return f.read()
+
+
+def _extract_payload(content: str) -> str | None:
+    s = content.find(_MARK_START)
+    e = content.find(_MARK_END)
+    if s == -1 or e == -1:
+        return None
+    return content[s + len(_MARK_START):e]
+
+
+def _do_encrypt(password: str):
+    try:
+        from Crypto.Cipher import AES
+        from Crypto.Random import get_random_bytes
+    except ImportError:
+        print("pip install pycryptodome")
+        return
+
+    content = _read_self()
+    payload = _extract_payload(content)
+    if payload is None:
+        print("❌ PAYLOAD marker not found")
+        return
+    if "_ENC_PAYLOAD" in payload:
+        print("❌ Already encrypted")
+        return
+    if not payload.strip():
+        print("❌ Empty payload")
+        return
+
+    key    = hashlib.sha256(password.encode("utf-8")).digest()
+    nonce  = get_random_bytes(12)
+    cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
+    ct, tag = cipher.encrypt_and_digest(payload.encode("utf-8"))
+    packed = base64.b64encode(nonce + tag + ct).decode("ascii")
+
+    new_payload = f'\n_ENC_PAYLOAD = "{packed}"\n'
+    s = content.find(_MARK_START) + len(_MARK_START)
+    e = content.find(_MARK_END)
+    new_content = content[:s] + new_payload + content[e:]
+
+    with open(_self_path(), "w", encoding="utf-8") as f:
+        f.write(new_content)
+
+    print(f"✓ Encrypted. Now run: python {os.path.basename(_self_path())} <KEY>")
+
+
+def _do_run(password: str):
+    try:
+        from Crypto.Cipher import AES
+    except ImportError:
+        print("pip install pycryptodome")
+        return
+
+    content = _read_self()
+    payload = _extract_payload(content)
+    if not payload or "_ENC_PAYLOAD" not in payload:
+        print(_ERR)
+        return
+
+    m = re.search(r'_ENC_PAYLOAD\s*=\s*"([^"]+)"', payload)
+    if not m:
+        print(_ERR)
+        return
+
+    try:
+        raw = base64.b64decode(m.group(1))
+        nonce, tag, ct = raw[:12], raw[12:28], raw[28:]
+        key = hashlib.sha256(password.encode("utf-8")).digest()
+        cipher = AES.new(key, AES.MODE_GCM, nonce=nonce)
+        code = cipher.decrypt_and_verify(ct, tag)
+    except Exception:
+        print(_ERR)
+        return
+
+    g = {"__name__": "__main__", "__file__": _self_path()}
+    try:
+        exec(compile(code, "<encrypted>", "exec"), g)
+    except SystemExit:
+        raise
+    except KeyboardInterrupt:
+        print()
+        sys.exit(130)
+
+
+def _main():
+    if len(sys.argv) < 2:
+        print(_ERR)
+        return
+    arg = sys.argv[1]
+    if arg == "--encrypt":
+        if len(sys.argv) < 3:
+            print("Usage: python script.py --encrypt <KEY>")
+            return
+        _do_encrypt(sys.argv[2])
+        return
+    _do_run(arg)
+
+
+if __name__ == "__main__":
+    _main()
+
+
+# ///PAYLOAD_START///
+# ═══════════════════════════════════════════════════════════════════════════
+#  SONYLIV PAYLOAD
+# ═══════════════════════════════════════════════════════════════════════════
 import base64, gzip, json, os, re, time, uuid, zlib, secrets
 import requests
 import urllib.request as ureq
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  WATCHO LOGIN CONFIG
-# ═══════════════════════════════════════════════════════════════════════════
+# ─── WATCHO LOGIN CONFIG ────────────────────────────────────────────────────
 GENERATE_URL = "https://sms-prod.dish.watcho.com/v1/generate-otp"
 VERIFY_URL   = "https://sms-prod.dish.watcho.com/v1/login"
 LOGIN_FILE   = "vzy_login.json"
-
-OTP_API_KEY = "xHQ3Gdzbqp57D6Smu1a1fnJwEfo190H5oHTUHy43"
+OTP_API_KEY  = "xHQ3Gdzbqp57D6Smu1a1fnJwEfo190H5oHTUHy43"
 
 OTP_HEADERS = {
     "Host":            "sms-prod.dish.watcho.com",
@@ -25,28 +149,23 @@ OTP_HEADERS = {
     "User-Agent":      "okhttp/4.12.0",
 }
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  WATCHO STREAM CONFIG
-# ═══════════════════════════════════════════════════════════════════════════
+# ─── WATCHO STREAM CONFIG ───────────────────────────────────────────────────
 STREAM_API         = "https://vzy-sso.dish.watcho.com/v1/stream"
 STREAM_API_KEY     = "OtQoJFYdAy8H8fOARcvXS39GtcvjCfEF8ZGJujRw"
 STREAM_REF_ID      = "sonyliv05"
 STREAM_CONTENT     = "sonyliv"
 STREAM_ENTITLEMENT = "2404171500310245159"
+GOOGLE_DAI_BASE    = "https://dai.google.com/ssai/event"
 
-GOOGLE_DAI_BASE = "https://dai.google.com/ssai/event"
-
-# ═══════════════════════════════════════════════════════════════════════════
-#  SONYLIV EVENT CONFIG
-# ═══════════════════════════════════════════════════════════════════════════
+# ─── SONYLIV EVENT CONFIG ───────────────────────────────────────────────────
 APIV2  = "https://apiv2.sonyliv.com"
 APIV3  = "https://apiv3.sonyliv.com"
 ORIGIN = "https://www.sonyliv.com"
 
 APP_VERSION  = "6.12.35"
 BUILD_NUMBER = "10491"
-UA_ANDROID = ("com.onemainstream.sonyliv.android/8.95 "
-              "(Android 7.1.2; en_IN; AFTMM; Build/NS6281 )")
+UA_ANDROID   = ("com.onemainstream.sonyliv.android/8.95 "
+                "(Android 7.1.2; en_IN; AFTMM; Build/NS6281 )")
 
 TRAY_SPORTS   = f"{APIV3}/AGL/4.9/R/ENG/WEB/IN/MH/TRAY/EXTCOLLECTION/3937924064"
 TRAY_TRENDING = f"{APIV3}/AGL/4.9/R/ENG/WEB/IN/MH/TRAY/EXTCOLLECTION/9014016"
@@ -69,9 +188,6 @@ SPORT_KW = {
 }
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  HELPERS
-# ═══════════════════════════════════════════════════════════════════════════
 def _decode(data: bytes) -> str:
     try:
         return gzip.decompress(data).decode("utf-8", errors="replace")
@@ -96,9 +212,6 @@ def decode_jwt_payload(token: str) -> dict:
         return {}
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  WATCHO LOGIN
-# ═══════════════════════════════════════════════════════════════════════════
 def _post_json(url: str, body: dict) -> requests.Response:
     payload = json.dumps(body, separators=(",", ":"))
     headers = dict(OTP_HEADERS)
@@ -188,11 +301,7 @@ def ensure_watcho_login() -> dict:
     return data
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  WATCHO STREAM FETCH  (silent — only extracts URLs)
-# ═══════════════════════════════════════════════════════════════════════════
 def _build_device_id(udid: str, ottsmsid: str) -> str:
-    """Watcho udid usually already has '_OTTSMSID' suffix — dedupe to avoid duplicate."""
     if not ottsmsid:
         return udid
     suffix = f"_{ottsmsid}"
@@ -202,10 +311,6 @@ def _build_device_id(udid: str, ottsmsid: str) -> str:
 
 
 def fetch_watcho_stream(login_data: dict, event_id: str) -> dict:
-    """
-    Silent stream fetch. Returns dict:
-        { "stream_url": str, "dai_url": str, "ad_key": str }
-    """
     result = {"stream_url": "", "dai_url": "", "ad_key": ""}
 
     inner   = login_data.get("data", {})
@@ -259,7 +364,6 @@ def fetch_watcho_stream(login_data: dict, event_id: str) -> dict:
     stream_data = streams.get("streamData") or {}
     ad_data     = streams.get("adData") or {}
 
-    # stream_url
     result["stream_url"] = (
         stream_data.get("stream_url")
         or (data.get("data") or {}).get("streams", {}).get("streamData", {}).get("stream_url")
@@ -270,7 +374,6 @@ def fetch_watcho_stream(login_data: dict, event_id: str) -> dict:
         or ""
     )
 
-    # adKey → DAI URL
     ad_key = str(ad_data.get("adKey") or "").strip()
     result["ad_key"] = ad_key
     if ad_key:
@@ -279,9 +382,6 @@ def fetch_watcho_stream(login_data: dict, event_id: str) -> dict:
     return result
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  SONYLIV EVENT FETCHING (silent)
-# ═══════════════════════════════════════════════════════════════════════════
 def _http_get(url, sec_tok=""):
     h = {
         "User-Agent":      UA_ANDROID,
@@ -449,9 +549,6 @@ def print_events(items):
         print()
 
 
-# ═══════════════════════════════════════════════════════════════════════════
-#  MAIN
-# ═══════════════════════════════════════════════════════════════════════════
 def main():
     items = get_live_events()
     print_events(items)
@@ -480,14 +577,13 @@ def main():
     print()
     res = fetch_watcho_stream(login_data, selected["id"])
 
-    # ── Only print the two URLs ─────────────────────────────────────────────
     stream_url = res["stream_url"]
     dai_url    = res["dai_url"]
 
     print()
     if stream_url:
         print("╔" + "═" * 68 + "╗")
-        print("║ 🌐 URL 1 — SERVER STREAM URL BY PHOENIX")
+        print("║ 🌐 URL 1 — Server Stream URL")
         print("╚" + "═" * 68 + "╝")
         print(stream_url)
         print()
@@ -496,7 +592,7 @@ def main():
 
     if dai_url:
         print("╔" + "═" * 68 + "╗")
-        print("║ 🎯 URL 2 — GOOGLE DAI SSAI URL BY PHOENIX")
+        print("║ 🎯 URL 2 — Google DAI SSAI URL (from adKey)")
         print("╚" + "═" * 68 + "╝")
         print(dai_url)
         print()
@@ -506,3 +602,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+# ///PAYLOAD_END///
