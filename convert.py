@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 sonyliv_live_events.py — SonyLiv live events → Watcho login → Watcho stream
-Flow: fetch events → print → prompt number → Watcho login → stream API → full response
+Prints only: (1) server stream_url  (2) Google DAI URL built from adKey
 """
 
 import base64, gzip, json, os, re, time, uuid, zlib, secrets
@@ -33,6 +33,8 @@ STREAM_API_KEY     = "OtQoJFYdAy8H8fOARcvXS39GtcvjCfEF8ZGJujRw"
 STREAM_REF_ID      = "sonyliv05"
 STREAM_CONTENT     = "sonyliv"
 STREAM_ENTITLEMENT = "2404171500310245159"
+
+GOOGLE_DAI_BASE = "https://dai.google.com/ssai/event"
 
 # ═══════════════════════════════════════════════════════════════════════════
 #  SONYLIV EVENT CONFIG
@@ -81,7 +83,6 @@ def _decode(data: bytes) -> str:
 
 
 def decode_jwt_payload(token: str) -> dict:
-    """Watcho hz token se JWT payload decode (OTTSMSID nikalne ke liye)."""
     try:
         parts = token.split(".")
         if len(parts) < 2:
@@ -188,16 +189,25 @@ def ensure_watcho_login() -> dict:
 
 
 # ═══════════════════════════════════════════════════════════════════════════
-#  WATCHO STREAM FETCH  (FULL response print)
+#  WATCHO STREAM FETCH  (silent — only extracts URLs)
 # ═══════════════════════════════════════════════════════════════════════════
-def fetch_watcho_stream(login_data: dict, event_id: str) -> str | None:
+def _build_device_id(udid: str, ottsmsid: str) -> str:
+    """Watcho udid usually already has '_OTTSMSID' suffix — dedupe to avoid duplicate."""
+    if not ottsmsid:
+        return udid
+    suffix = f"_{ottsmsid}"
+    if udid.endswith(suffix):
+        return udid
+    return udid + suffix
+
+
+def fetch_watcho_stream(login_data: dict, event_id: str) -> dict:
     """
-    Watcho stream API hit → FULL response print → stream_url extract.
-      userId        = login ke result.user.id
-      deviceId      = udid + "_" + OTTSMSID (JWT se)
-      pid           = event ID
-      authorization = hz token
+    Silent stream fetch. Returns dict:
+        { "stream_url": str, "dai_url": str, "ad_key": str }
     """
+    result = {"stream_url": "", "dai_url": "", "ad_key": ""}
+
     inner   = login_data.get("data", {})
     hz      = inner.get("hz", "")
     udid    = inner.get("udid", "")
@@ -205,11 +215,11 @@ def fetch_watcho_stream(login_data: dict, event_id: str) -> str | None:
 
     if not hz or not udid or not user_id:
         print("❌ Login data incomplete (hz/udid/user_id missing)")
-        return None
+        return result
 
     payload   = decode_jwt_payload(hz)
     ottsmsid  = str(payload.get("OTTSMSID", "")).strip()
-    device_id = f"{udid}_{ottsmsid}" if ottsmsid else udid
+    device_id = _build_device_id(udid, ottsmsid)
 
     params = {
         "userId":         user_id,
@@ -232,46 +242,41 @@ def fetch_watcho_stream(login_data: dict, event_id: str) -> str | None:
         "user-agent":      "okhttp/4.12.0",
     }
 
-    print(f"→ Watcho stream API hit...")
-    print(f"   pid={event_id}  userId={user_id}")
-    print(f"   deviceId={device_id}\n")
-
     try:
         resp = requests.get(STREAM_API, params=params, headers=headers, timeout=15)
         resp.raise_for_status()
     except requests.exceptions.RequestException as e:
         print(f"❌ Stream API error: {e}")
-        return None
-
-    # ── FULL RAW RESPONSE ───────────────────────────────────────────────────
-    print("╔" + "═" * 68 + "╗")
-    print(f"║ HTTP {resp.status_code}  ({len(resp.content)} bytes)")
-    print("╚" + "═" * 68 + "╝\n")
-    print(f"Request URL:\n{resp.url}\n")
+        return result
 
     try:
         data = resp.json()
-        print("Response JSON:")
-        print(json.dumps(data, indent=2, ensure_ascii=False))
     except ValueError:
-        data = None
-        print("Response (raw text):")
-        print(resp.text)
-    print()
+        print("❌ Response JSON parse fail")
+        return result
 
-    if data is None:
-        return None
+    streams     = data.get("streams") or {}
+    stream_data = streams.get("streamData") or {}
+    ad_data     = streams.get("adData") or {}
 
-    # ── stream_url extract (multiple shapes) ────────────────────────────────
-    stream_url = (
-        (data.get("streams") or {}).get("streamData", {}).get("stream_url")
+    # stream_url
+    result["stream_url"] = (
+        stream_data.get("stream_url")
         or (data.get("data") or {}).get("streams", {}).get("streamData", {}).get("stream_url")
         or (data.get("data") or {}).get("streamData", {}).get("stream_url")
         or data.get("streamData", {}).get("stream_url")
         or data.get("stream_url")
         or data.get("streamUrl")
+        or ""
     )
-    return stream_url
+
+    # adKey → DAI URL
+    ad_key = str(ad_data.get("adKey") or "").strip()
+    result["ad_key"] = ad_key
+    if ad_key:
+        result["dai_url"] = f"{GOOGLE_DAI_BASE}/{ad_key}/master.m3u8"
+
+    return result
 
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -448,15 +453,11 @@ def print_events(items):
 #  MAIN
 # ═══════════════════════════════════════════════════════════════════════════
 def main():
-    # 1) Fetch events (silent)
     items = get_live_events()
-
-    # 2) Print events
     print_events(items)
     if not items:
         return
 
-    # 3) Prompt for event number
     print()
     choice = input("Event number daalo (ya Q quit): ").strip()
     if not choice or choice.upper() in ("Q", "QUIT", "EXIT"):
@@ -473,24 +474,34 @@ def main():
     print(f"\n✓ Selected: {selected['title']}")
     print(f"  ID: {selected['id']}\n")
 
-    # 4) Watcho login (cached or fresh OTP)
     print("[Watcho login]\n")
     login_data = ensure_watcho_login()
 
-    # 5) Watcho stream API (full response + stream URL)
     print()
-    stream_url = fetch_watcho_stream(login_data, selected["id"])
+    res = fetch_watcho_stream(login_data, selected["id"])
 
-    # 6) Final extracted stream URL
+    # ── Only print the two URLs ─────────────────────────────────────────────
+    stream_url = res["stream_url"]
+    dai_url    = res["dai_url"]
+
+    print()
     if stream_url:
-        print(f"╔{'═'*68}╗")
-        print(f"║ ✅ EXTRACTED STREAM URL")
-        print(f"╚{'═'*68}╝")
+        print("╔" + "═" * 68 + "╗")
+        print("║ 🌐 URL 1 — Server Stream URL")
+        print("╚" + "═" * 68 + "╝")
         print(stream_url)
         print()
     else:
-        print("⚠️  stream_url response ke expected path me nahi mila.")
-        print("   Upar full response dekh ke structure verify karo.\n")
+        print("⚠️  Server stream_url nahi mila.")
+
+    if dai_url:
+        print("╔" + "═" * 68 + "╗")
+        print("║ 🎯 URL 2 — Google DAI SSAI URL (from adKey)")
+        print("╚" + "═" * 68 + "╝")
+        print(dai_url)
+        print()
+    else:
+        print("⚠️  adKey nahi mila — DAI URL generate nahi ho paya.")
 
 
 if __name__ == "__main__":
