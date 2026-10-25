@@ -487,7 +487,7 @@ def main():
     print()
     if stream_url:
         print("╔" + "═" * 68 + "╗")
-        print("║ 🌐 URL 1 — Server Stream URL")
+        print("║ 🌐 URL 1 — SERVER STREAM URL BY PHOENIX")
         print("╚" + "═" * 68 + "╝")
         print(stream_url)
         print()
@@ -496,7 +496,7 @@ def main():
 
     if dai_url:
         print("╔" + "═" * 68 + "╗")
-        print("║ 🎯 URL 2 — Google DAI SSAI URL (from adKey)")
+        print("║ 🎯 URL 2 — GOOGLE DAI SSAI URL BY PHOENIX")
         print("╚" + "═" * 68 + "╝")
         print(dai_url)
         print()
