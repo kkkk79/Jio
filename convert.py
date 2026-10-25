@@ -1,26 +1,34 @@
 #!/usr/bin/env python3
 """
-sonyliv_live_events.py — SonyLiv events + Watcho OTP login
-Flow: fetch live events → print → prompt number → Watcho login
+sonyliv_live_events.py — SonyLiv events + Watcho login + Watcho stream fetch
+Flow: fetch events → print → prompt number → Watcho login → stream URL
 """
 
-import gzip, json, os, re, time, uuid, zlib, secrets
+import base64, gzip, json, os, re, time, uuid, zlib, secrets
 import requests
 import urllib.request as ureq
 
-# ─── WATCHO LOGIN CONFIG (from FanCode script) ──────────────────────────────
+# ─── WATCHO LOGIN CONFIG ────────────────────────────────────────────────────
 GENERATE_URL = "https://sms-prod.dish.watcho.com/v1/generate-otp"
 VERIFY_URL   = "https://sms-prod.dish.watcho.com/v1/login"
 LOGIN_FILE   = "vzy_login.json"
-API_KEY      = "xHQ3Gdzbqp57D6Smu1a1fnJwEfo190H5oHTUHy43"
+
+OTP_API_KEY = "xHQ3Gdzbqp57D6Smu1a1fnJwEfo190H5oHTUHy43"
 
 OTP_HEADERS = {
     "Host":            "sms-prod.dish.watcho.com",
-    "x-api-key":       API_KEY,
+    "x-api-key":       OTP_API_KEY,
     "Content-Type":    "application/json; charset=UTF-8",
     "Accept-Encoding": "gzip",
     "User-Agent":      "okhttp/4.12.0",
 }
+
+# ─── WATCHO STREAM CONFIG ───────────────────────────────────────────────────
+STREAM_API        = "https://vzy-sso.dish.watcho.com/v1/stream"
+STREAM_API_KEY    = "OtQoJFYdAy8H8fOARcvXS39GtcvjCfEF8ZGJujRw"
+STREAM_REF_ID     = "sonyliv05"
+STREAM_CONTENT    = "sonyliv"
+STREAM_ENTITLEMENT = "2404171500310245159"
 
 # ─── SONYLIV EVENT CONFIG ───────────────────────────────────────────────────
 APIV2  = "https://apiv2.sonyliv.com"
@@ -64,7 +72,22 @@ def _decode(data: bytes) -> str:
             return data.decode("utf-8", errors="replace")
 
 
-# ─── WATCHO LOGIN (exactly from FanCode script) ─────────────────────────────
+def decode_jwt_payload(token: str) -> dict:
+    """Watcho hz token se JWT payload decode (OTTSMSID nikalne ke liye)."""
+    try:
+        parts = token.split(".")
+        if len(parts) < 2:
+            return {}
+        payload = parts[1]
+        pad = 4 - len(payload) % 4
+        if pad != 4:
+            payload += "=" * pad
+        return json.loads(base64.urlsafe_b64decode(payload))
+    except Exception:
+        return {}
+
+
+# ─── WATCHO LOGIN ───────────────────────────────────────────────────────────
 def _post_json(url: str, body: dict) -> requests.Response:
     payload = json.dumps(body, separators=(",", ":"))
     headers = dict(OTP_HEADERS)
@@ -129,7 +152,6 @@ def do_watcho_login() -> dict:
 
 
 def ensure_watcho_login() -> dict:
-    """Cached login file check; expired ho to fresh OTP."""
     data = None
     if os.path.exists(LOGIN_FILE):
         try:
@@ -155,7 +177,83 @@ def ensure_watcho_login() -> dict:
     return data
 
 
-# ─── SONYLIV EVENT FETCHING (silent) ────────────────────────────────────────
+# ─── WATCHO STREAM FETCH ────────────────────────────────────────────────────
+def fetch_watcho_stream(login_data: dict, event_id: str) -> str | None:
+    """
+    Watcho stream API hit karke stream URL nikaalo.
+    - userId       : login ke result.user.id se
+    - deviceId     : udid + "_" + OTTSMSID (JWT se decode)
+    - pid          : selected event ka content ID
+    - authorization: login ka hz token
+    """
+    inner   = login_data.get("data", {})
+    hz      = inner.get("hz", "")
+    udid    = inner.get("udid", "")
+    user_id = str(inner.get("result", {}).get("user", {}).get("id", ""))
+
+    if not hz or not udid or not user_id:
+        print("❌ Login data incomplete (hz/udid/user_id missing)")
+        return None
+
+    # deviceId = udid + "_" + OTTSMSID (JWT payload se)
+    payload   = decode_jwt_payload(hz)
+    ottsmsid  = str(payload.get("OTTSMSID", "")).strip()
+    device_id = f"{udid}_{ottsmsid}" if ottsmsid else udid
+
+    params = {
+        "userId":         user_id,
+        "pid":            str(event_id),
+        "contentPartner": STREAM_CONTENT,
+        "scheme":         "widevine",
+        "deviceId":       device_id,
+        "deviceType":     "android",
+        "isDrm":          "false",
+        "isLinear":       "false",
+        "refrenceId":     STREAM_REF_ID,
+        "entitlementId":  STREAM_ENTITLEMENT,
+    }
+
+    headers = {
+        "host":            "vzy-sso.dish.watcho.com",
+        "x-api-key":       STREAM_API_KEY,
+        "authorization":   hz,
+        "accept-encoding": "gzip",
+        "user-agent":      "okhttp/4.12.0",
+    }
+
+    print(f"→ Watcho stream API hit...")
+    print(f"   pid={event_id}  userId={user_id}  deviceId={device_id}")
+
+    try:
+        resp = requests.get(STREAM_API, params=params, headers=headers, timeout=15)
+        resp.raise_for_status()
+        data = resp.json()
+    except requests.exceptions.RequestException as e:
+        print(f"❌ Stream API error: {e}")
+        return None
+    except ValueError:
+        print(f"❌ Response JSON parse fail. Raw: {resp.text[:200]}")
+        return None
+
+    # Try common response shapes
+    stream_url = (
+        data.get("streams", {})
+            .get("streamData", {})
+            .get("stream_url")
+        or data.get("streamData", {}).get("stream_url")
+        or data.get("stream_url")
+        or data.get("streamUrl")
+    )
+
+    if not stream_url:
+        print("❌ stream_url response me nahi mila. Full response:")
+        print(json.dumps(data, indent=2)[:1000])
+        return None
+
+    return stream_url
+
+
+# ─── SONYLIV EVENT FETCHING ─────────────────────────────────────────────────
 def _http_get(url, sec_tok=""):
     h = {
         "User-Agent":      UA_ANDROID,
@@ -190,11 +288,6 @@ def _get_sec_tok():
             return json.loads(_decode(r.read())).get("resultObj") or ""
     except Exception:
         return ""
-
-
-def _is_sport(item):
-    blob = " ".join(item.get("genres", [])).lower() + " " + item.get("title", "").lower()
-    return any(k in blob for k in SPORT_KW)
 
 
 def _is_real_live_match(item):
@@ -352,13 +445,18 @@ def main():
     print(f"\n✓ Selected: {selected['title']}")
     print(f"  ID: {selected['id']}\n")
 
-    # ── WATCHO LOGIN (FanCode style) ──
+    # ── Watcho login ──
     print("[Watcho login]\n")
-    data = ensure_watcho_login()
-    inner = data.get("data", {})
-    print(f"\n✓ hz token   : {inner.get('hz', '')[:40]}...")
-    print(f"✓ udid       : {inner.get('udid', '')}")
-    print(f"✓ user_id    : {inner.get('result', {}).get('user', {}).get('id', '')}")
+    login_data = ensure_watcho_login()
+
+    # ── Watcho stream fetch ──
+    print()
+    stream_url = fetch_watcho_stream(login_data, selected["id"])
+
+    if stream_url:
+        print(f"\n✅ Stream URL:\n{stream_url}\n")
+    else:
+        print("\n❌ Stream URL nahi mila.")
 
 
 if __name__ == "__main__":
