@@ -1,221 +1,329 @@
-import sys
-import json
-import uuid
-import time
-import requests
+#!/usr/bin/env python3
+"""
+sonyliv_live_events_only.py — SonyLiv ke sirf LIVE events ka data fetch karta hai
+(logo / image URL ke saath). Koi login, koi stream URL — sirf events list.
+"""
 
-DEFAULT_PROBE_LANG = "HIN"   # pehla request is lang pe (list nikalne ke liye)
-REQUEST_DELAY      = 0.8     # seconds between requests
-DAI_URL_TEMPLATE   = "https://dai.google.com/ssai/event/{key}/master.m3u8"
+import gzip, json, re, secrets, time, zlib
+import urllib.request as ureq
 
-# ==============================
-# RANDOM DEVICE ID
-# ==============================
-def gen_device_id() -> str:
-    return f"{uuid.uuid4().hex}-{int(time.time() * 1000)}"
+# ═══════════════════════════════════════════════════════════════════════════
+#  SONYLIV CONFIG
+# ═══════════════════════════════════════════════════════════════════════════
+APIV2  = "https://apiv2.sonyliv.com"
+APIV3  = "https://apiv3.sonyliv.com"
+ORIGIN = "https://www.sonyliv.com"
 
-# ==============================
-# CLI ARGS
-# ==============================
-def parse_args():
-    if len(sys.argv) < 2:
-        print("Usage: python sonyliv.py <ASSET_ID> [PROBE_LANG]")
-        print("Example: python sonyliv.py 1090550278")
-        print("         python sonyliv.py 1090550278 HIN")
-        sys.exit(1)
-    asset_id = sys.argv[1].strip()
-    if not asset_id.isdigit():
-        print(f"[!] ASSET_ID must be numeric. Got: {asset_id!r}")
-        sys.exit(1)
-    probe = sys.argv[2].strip().upper() if len(sys.argv) >= 3 else DEFAULT_PROBE_LANG
-    return asset_id, probe
+APP_VERSION  = "6.12.35"
+BUILD_NUMBER = "10491"
+UA_ANDROID = ("com.onemainstream.sonyliv.android/8.95 "
+              "(Android 7.1.2; en_IN; AFTMM; Build/NS6281 )")
 
-# ==============================
-# REQUEST BUILDERS
-# ==============================
-def build_headers(device_id: str) -> dict:
-    """Safari 17 on macOS — no sec-ch-ua / no td_client_hints."""
-    return {
-        "host": "apiv2.sonyliv.com",
-        "accept": "*/*",
-        "accept-language": "en-IN,en;q=0.9",
-        "accept-encoding": "gzip, deflate, br",
-        "user-agent": (
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-            "AppleWebKit/605.1.15 (KHTML, like Gecko) "
-            "Version/17.0 Safari/605.1.15"
-        ),
-        "referer": "https://www.sonyliv.com/",
-        "origin": "https://www.sonyliv.com",
-        "connection": "keep-alive",
-        "sec-fetch-site": "same-site",
-        "sec-fetch-mode": "cors",
-        "sec-fetch-dest": "empty",
-        "device_id": device_id,
-        "advertiserid": device_id,
-        "app_version": "3.8.14",
-        "x-via-device": "true",
-        "content-type": "application/json",
-    }
+TRAY_SPORTS   = f"{APIV3}/AGL/4.9/R/ENG/WEB/IN/MH/TRAY/EXTCOLLECTION/3937924064"
+TRAY_TRENDING = f"{APIV3}/AGL/4.9/R/ENG/WEB/IN/MH/TRAY/EXTCOLLECTION/9014016"
+LIVELISTING   = f"{APIV2}/AGL/1.4/R/ENG/WEB/IN/MH/LIVE/LIVELISTING"
+
+NON_LIVE_RE = re.compile(
+    r"(highlights?|interview|preview|recap|top\s*moments?|best\s*of|"
+    r"press\s*conference|magazine|promo|trailer|shorts?|"
+    r"taarak|mehta|crime\s*patrol|kbc|kaun\s*banega|"
+    r"episode|web\s*series|"
+    r"it\'?s\s*always|privilege\s*to\s*play)",
+    re.I,
+)
+
+SPORT_KW = {
+    "cricket", "football", "soccer", "tennis", "hockey", "kabaddi",
+    "wrestling", "wwe", "basketball", "golf", "athletics", "sport",
+    "badminton", "boxing", "racing", "formula", "ipl", "icc", "t20",
+    "test match", "odi", "world cup", "rugby", "volleyball",
+    "masters", "league", "cup", "vs", "v/s",
+}
 
 
-def build_query(asset_id: str, audio: str, device_id: str) -> dict:
-    """GET query params — replaces the old JSON body."""
-    return {
-        "audio": audio,
-        "deviceId": device_id,
-        "assetId": asset_id,
-        "platform": "web",
-    }
-
-
-def build_body(asset_id: str, device_id: str) -> dict:
-    """Fallback POST body (only used if GET fails)."""
-    return {
-        "adsParams": {
-            "Idtype": "uuid", "rdid": device_id, "Is_lat": "0",
-            "appV": "3.8.14", "VID": asset_id, "spty": "guest",
-            "preroll": False, "ppid": device_id,
-        },
-        "gId": "", "hasLAURLEnabled": True, "platform": "web",
-        "deviceId": device_id, "actionType": "play",
-        "browser": "safari", "assetId": int(asset_id), "os": "macos",
-    }
-
-
-def call_api(asset_id: str, audio: str, device_id: str, save_path: str = None):
-    # NEW URL: WEB platform, MH region
-    url = (
-        f"https://apiv2.sonyliv.com/AGL/5.0/A/ENG/WEB/IN/MH/CONTENT/"
-        f"VIDEOURL/VOD/{asset_id}/freepreview"
-    )
-    headers = build_headers(device_id)
-    params  = build_query(asset_id, audio, device_id)
-
-    # ---------- PRIMARY: GET ----------
+# ═══════════════════════════════════════════════════════════════════════════
+#  HELPERS
+# ═══════════════════════════════════════════════════════════════════════════
+def _decode(data: bytes) -> str:
     try:
-        r = requests.get(url, headers=headers, params=params, timeout=60)
-    except Exception as e:
-        print(f"    [!] Network error (GET): {e}")
-        return None
-
-    # ---------- FALLBACK: POST ----------
-    if r.status_code != 200:
-        print(f"    [!] GET returned {r.status_code}, retrying as POST ...")
+        return gzip.decompress(data).decode("utf-8", errors="replace")
+    except Exception:
         try:
-            body = json.dumps(build_body(asset_id, device_id), separators=(",", ":"))
-            h2 = dict(headers)
-            h2["content-length"] = str(len(body))
-            r = requests.post(url, headers=h2,
-                              params={"audio": audio},
-                              data=body, timeout=60)
-        except Exception as e:
-            print(f"    [!] Network error (POST): {e}")
-            return None
+            return zlib.decompress(data, -15).decode("utf-8", errors="replace")
+        except Exception:
+            return data.decode("utf-8", errors="replace")
 
-    if save_path:
-        with open(save_path, "w", encoding="utf-8") as f:
-            f.write(r.text)
 
+def _http_get(url, sec_tok=""):
+    h = {
+        "User-Agent":      UA_ANDROID,
+        "Accept":          "application/json, text/plain, */*",
+        "Accept-Encoding": "gzip, deflate",
+        "Accept-Language": "en-IN,en-US;q=0.9",
+        "Origin":          ORIGIN,
+        "Referer":         ORIGIN + "/",
+        "x-via-device":    "true",
+        "app_version":     APP_VERSION,
+        "build_number":    BUILD_NUMBER,
+        "device_id":       f"{secrets.token_hex(16)}-{int(time.time()*1000)}",
+        "session_id":      f"{secrets.token_hex(16)}-{int(time.time()*1000)}",
+    }
+    if sec_tok:
+        h["security_token"] = sec_tok
     try:
-        return r.json()
+        req = ureq.Request(url, headers=h)
+        with ureq.urlopen(req, timeout=25) as r:
+            return json.loads(_decode(r.read()))
     except Exception:
         return None
 
-# ==============================
-# URL BUILDERS
-# ==============================
-def dai_url(dai_key: str) -> str:
-    return DAI_URL_TEMPLATE.format(key=dai_key) if dai_key else ""
 
-# ==============================
-# MAIN
-# ==============================
-def main():
-    asset_id, probe_lang = parse_args()
-    device_id = gen_device_id()
+def _get_sec_tok():
+    try:
+        req = ureq.Request(
+            f"{APIV2}/AGL/1.5/A/ENG/FIRE_TV/IN/GETTOKEN",
+            headers={"Host": "apiv2.sonyliv.com", "User-Agent": "okhttp/3.14.9"},
+        )
+        with ureq.urlopen(req, timeout=15) as r:
+            return json.loads(_decode(r.read())).get("resultObj") or ""
+    except Exception:
+        return ""
 
-    print(f"[*] Asset ID   : {asset_id}")
-    print(f"[*] Device ID  : {device_id}")
-    print(f"[*] Probe Lang : {probe_lang}\n")
 
-    # ---------- STEP 1: probe request ----------
-    print(f"[*] Step 1: probing languages with {probe_lang} ...")
-    first = call_api(asset_id, probe_lang, device_id,
-                     save_path=f"raw_{asset_id}_{probe_lang}.json")
+# ═══════════════════════════════════════════════════════════════════════════
+#  FILTERING
+# ═══════════════════════════════════════════════════════════════════════════
+def _is_real_live_match(item):
+    title = (item.get("title") or "").strip()
+    if not title or NON_LIVE_RE.search(title):
+        return False
+    if not item.get("live") or item.get("is_show"):
+        return False
 
-    if not first or not first.get("resultObj"):
-        print("[!] Initial response has no resultObj. Full response:")
-        print(json.dumps(first, indent=2)[:1500] if first else "(none)")
-        return
+    ctype = (item.get("ctype") or "").upper()
+    if ctype in ("SHOW", "SERIES", "TVSHOW", "TVSERIES", "EPISODE",
+                 "CLIP", "SHORT", "SPORTS_CLIPS", "VOD",
+                 "HIGHLIGHT", "HIGHLIGHTS"):
+        return False
 
-    langs_raw = first["resultObj"].get("audioLanguages", [])
-    lang_codes = [x.get("audioLanguageName") for x in langs_raw if x.get("audioLanguageName")]
+    tl = title.lower()
+    if ctype in ("LIVE_SPORT", "LIVE", "EVENT", "MATCH", "FULL_MATCH") \
+       or any(x in tl for x in (" vs ", " v ", " vs. ", " v/s ")):
+        return True
+    return False
 
-    if not lang_codes:
-        print("[!] No audioLanguages found in response.")
-        return
 
-    print(f"[*] Found {len(lang_codes)} languages: {lang_codes}\n")
+# ═══════════════════════════════════════════════════════════════════════════
+#  LOGO / IMAGE PICKER
+# ═══════════════════════════════════════════════════════════════════════════
+def _pick_logo(m):
+    emf = m.get("emfAttributes") or {}
 
-    # ---------- STEP 2: hit each language ----------
-    results = {}
+    # Priority order: portrait > poster > landscape > generic
+    cands = [
+        m.get("portrait_thumb"),      emf.get("portrait_thumb"),
+        m.get("poster_portrait"),     emf.get("poster_portrait"),
+        m.get("thumbnail"),           emf.get("thumbnail"),
+        m.get("masthead_logo"),       emf.get("masthead_logo"),
+        m.get("landscape_thumb"),     emf.get("landscape_thumb"),
+        m.get("imageUrl"),            m.get("image"),
+    ]
 
-    for idx, code in enumerate(lang_codes, 1):
-        print(f"[{idx}/{len(lang_codes)}] Requesting {code} ...")
+    # Nested pictures[] array (SonyLiv often returns this)
+    for pic in (m.get("pictures") or []):
+        if isinstance(pic, dict):
+            cands.extend([
+                pic.get("url"),
+                pic.get("imageUrl"),
+                pic.get("portrait_thumb"),
+                pic.get("landscape_thumb"),
+            ])
 
-        if code == probe_lang and first.get("resultObj"):
-            r = first
-        else:
-            time.sleep(REQUEST_DELAY)
-            r = call_api(asset_id, code, device_id,
-                         save_path=f"raw_{asset_id}_{code}.json")
+    for c in cands:
+        if isinstance(c, str) and c.strip().startswith("http"):
+            return c.strip()
+    return ""
 
-        if not r or not r.get("resultObj"):
-            print(f"    [!] No resultObj for {code}")
-            results[code] = {"dai_url": "", "dai_asset_key": "", "video_url": ""}
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  WALKER — containers se metadata nikaalna
+# ═══════════════════════════════════════════════════════════════════════════
+def _walk(containers, out, live_only=True):
+    for c in containers or []:
+        if not isinstance(c, dict):
             continue
 
-        obj = r["resultObj"]
-        key = obj.get("dai_asset_key", "") or ""
-        url = obj.get("videoURL", "") or ""
-        d   = dai_url(key)
+        # Recurse into nested containers first
+        if c.get("containers"):
+            _walk(c["containers"], out, live_only)
 
-        results[code] = {
-            "dai_asset_key": key,
-            "dai_url": d,
-            "video_url": url,
-        }
+        m = c.get("metadata") or {}
+        cid = str(c.get("id") or m.get("contentId") or "").strip()
+        if not cid:
+            continue
 
-        print(f"    DAI URL    : {d if d else '(no dai_asset_key)'}")
-        print(f"    Video URL  : {url if url else '(empty)'}")
+        league = (m.get("title") or m.get("seriesTitle") or "").strip()
+        match  = (m.get("episodeTitle") or "").strip()
+        title  = match or league
+        if not title:
+            continue
+
+        is_live = bool(
+            m.get("isLive") or m.get("isOnAir") or m.get("isLiveEvent")
+        )
+        if live_only and not is_live:
+            continue
+
+        ctype   = m.get("contentSubtype") or m.get("objectSubtype") or ""
+        is_show = str(ctype).upper() in (
+            "SHOW", "SERIES", "TVSHOW", "TVSERIES", "EPISODE"
+        )
+
+        out.append({
+            "id":       cid,
+            "title":    title,
+            "league":   league if league != title else "",
+            "live":     is_live,
+            "ctype":    ctype,
+            "genres":   m.get("genres") or [],
+            "is_show":  is_show,
+            "duration": m.get("duration") or "",
+            "logo":     _pick_logo(m),      # ⬅️ image / logo URL
+            "start":    m.get("startDate") or m.get("broadcastDate") or "",
+            "end":      m.get("endDate") or "",
+        })
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  FETCHERS
+# ═══════════════════════════════════════════════════════════════════════════
+def _fetch_tray(base_url, sec_tok, live_only=True):
+    url = f"{base_url}?layout=portrait_layout&SSR=false&from=0&to=30&kids_safe=false"
+    data = _http_get(url, sec_tok)
+    if not data or data.get("resultCode") != "OK":
+        return []
+    out = []
+    _walk((data.get("resultObj") or {}).get("containers") or [], out, live_only)
+    return out
+
+
+def _fetch_livelisting(sec_tok):
+    url = f"{LIVELISTING}?SSR=false&from=0&to=30&kids_safe=false"
+    data = _http_get(url, sec_tok)
+    if not data or data.get("resultCode") != "OK":
+        return []
+    out = []
+    _walk((data.get("resultObj") or {}).get("containers") or [], out, True)
+    return out
+
+
+def get_live_events():
+    """Sirf live events return karta hai (with logo URLs)."""
+    sec_tok = _get_sec_tok()
+    items = []
+
+    items.extend(_fetch_tray(TRAY_SPORTS,   sec_tok, True))
+    items.extend(_fetch_tray(TRAY_TRENDING, sec_tok, True))
+    items.extend(_fetch_livelisting(sec_tok))
+
+    # Fallback agar kuch na mile — non-live filter hatake try
+    if not items:
+        items.extend(_fetch_tray(TRAY_SPORTS,   sec_tok, False))
+        items.extend(_fetch_tray(TRAY_TRENDING, sec_tok, False))
+
+    # Dedupe by ID
+    seen, uniq = set(), []
+    for it in items:
+        if it["id"] in seen:
+            continue
+        seen.add(it["id"])
+        uniq.append(it)
+
+    # Sirf real live matches
+    live = [it for it in uniq if _is_real_live_match(it)]
+
+    # Agar strict filter se kuch na bache, thoda dheela karo
+    if not live:
+        live = [
+            it for it in uniq
+            if it.get("live") and not NON_LIVE_RE.search(it.get("title") or "")
+        ]
+    return live
+
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  PRINTING
+# ═══════════════════════════════════════════════════════════════════════════
+def _fmt_event(i, it):
+    mark = "🔴 LIVE" if it.get("live") else "⏳ UPCOMING"
+    lines = [f"[{i:2d}] {it['title']}   [{mark}]"]
+    if it.get("league") and it["league"] != it["title"]:
+        lines.append(f"     League   : {it['league']}")
+    lines.append(f"     ID       : {it['id']}")
+    if it.get("ctype"):
+        lines.append(f"     Type     : {it['ctype']}")
+    if it.get("genres"):
+        lines.append(f"     Genres   : {', '.join(it['genres'])}")
+    if it.get("start"):
+        lines.append(f"     Start    : {it['start']}")
+    if it.get("end"):
+        lines.append(f"     End      : {it['end']}")
+    if it.get("duration"):
+        lines.append(f"     Duration : {it['duration']}")
+    lines.append(f"     Image    : {it.get('logo') or '(no image)'}")
+    return "\n".join(lines)
+
+
+def print_events(items):
+    if not items:
+        print("❌ Koi live event nahi mila.")
+        return
+    print("╔" + "═" * 68 + "╗")
+    print(f"║  🔴 {len(items)} LIVE EVENT(S) FOUND")
+    print("╚" + "═" * 68 + "╝\n")
+    for i, it in enumerate(items, 1):
+        print(_fmt_event(i, it))
         print()
 
-    # ---------- STEP 3: summary ----------
-    print("=" * 70)
-    print("SUMMARY  (per language: 2 URLs)")
-    print("=" * 70)
-    for code in lang_codes:
-        r = results.get(code, {})
-        print(f"\n[{code}]")
-        print(f"  DAI   : {r.get('dai_url', '') or '-'}")
-        print(f"  Video : {r.get('video_url', '') or '-'}")
 
-    print("\n" + "=" * 70)
-    print("DAI URLs  (LANG=dai_url)")
-    print("=" * 70)
-    for code in lang_codes:
-        r = results.get(code, {})
-        print(f"{code}={r.get('dai_url', '') or ''}")
+def print_json(items):
+    """Raw JSON output — kisi doosre program me use karne ke liye."""
+    out = [
+        {
+            "id":       it["id"],
+            "title":    it["title"],
+            "league":   it["league"],
+            "live":     it["live"],
+            "type":     it["ctype"],
+            "genres":   it["genres"],
+            "start":    it["start"],
+            "end":      it["end"],
+            "duration": it["duration"],
+            "image":    it["logo"],
+        }
+        for it in items
+    ]
+    print(json.dumps(out, indent=2, ensure_ascii=False))
 
-    with open(f"summary_{asset_id}.json", "w", encoding="utf-8") as f:
-        json.dump({
-            "asset_id": asset_id,
-            "device_id": device_id,
-            "languages": lang_codes,
-            "results": results,
-        }, f, indent=2)
-    print(f"\n[+] Saved: summary_{asset_id}.json")
+
+# ═══════════════════════════════════════════════════════════════════════════
+#  MAIN
+# ═══════════════════════════════════════════════════════════════════════════
+def main():
+    print("Fetching SonyLiv live events...\n")
+    items = get_live_events()
+
+    if not items:
+        print("❌ Koi live event nahi mila. Baad me try karo.")
+        return
+
+    # Human-readable
+    print_events(items)
+
+    # JSON format me bhi print karo (optional)
+    if input("JSON format me bhi chahiye? (y/N): ").strip().lower() == "y":
+        print("\n" + "─" * 70 + "\n")
+        print_json(items)
 
 
 if __name__ == "__main__":
