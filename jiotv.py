@@ -1,89 +1,129 @@
-import argparse
-import requests
-import sys
+import asyncio
+import httpx
+import json
+import base64
+import hashlib
+from datetime import datetime
 
-def hexdump(src, length=16):
-    """
-    Binary data ko image jaisa Hex format mein print karne ke liye function.
-    """
-    result = []
-    for i in range(0, len(src), length):
-        chunk = src[i:i+length]
-        
-        # Hex part (e.g., 74 76 2D 64 65 25 33)
-        hex_part = ' '.join([f'{b:02x}' for b in chunk])
-        hex_part = hex_part.ljust(length * 3 - 1) # Spacing ke liye
-        
-        # ASCII/Text part (e.g., tv-de%3)
-        ascii_part = ''.join([chr(b) if 32 <= b <= 126 else '.' for b in chunk])
-        
-        # Offset (e.g., 088F)
-        offset = f"{i:04X}"
-        
-        result.append(f"{offset} {hex_part}  {ascii_part}")
-    return '\n'.join(result)
+# ── Device profile (same as original) ───────────────────────────────────────
+DEVICE_ID   = "5d4ea872-7d2b-40b4-9835-cc2d5cfd37c3"
+DEVICE_NAME = "OP4F11L1"
+DEVICE_MODEL = "CPH2223"
+DEVICE_MFR  = "OPPO"
+DEVICE_BRAND = "OPPO"
+DEVICE_OS   = "13"
+APP_DEVICE_ID = "6a113481-f524-4f58-a5e4-50ea5749b435"
 
-def main():
-    parser = argparse.ArgumentParser(description="Hotstar Full Binary Response Hex Dump")
-    parser.add_argument("--token", required=True, help="x-hs-usertoken value")
-    # Default length 7 rakha hai kyunki aapki photo mein 7 bytes dikh rahe hain
-    parser.add_argument("--width", type=int, default=8, help="Bytes per line (default: 8)") 
-    args = parser.parse_args()
-
-    url = "https://apix.hotstar.com/v2/pages/watch?client_capabilities=%7B%22package%22%3A%5B%22dash%22%2C%22hls%22%5D%2C%22container%22%3A%5B%22fmp4%22%2C%22ts%22%2C%22fmp4br%22%5D%2C%22ads%22%3A%5B%22non_ssai%22%2C%22ssai%22%5D%2C%22audio_channel%22%3A%5B%22stereo%22%5D%2C%22audio_codec%22%3A%5B%22aac%22%5D%2C%22encryption%22%3A%5B%22plain%22%2C%22widevine%22%5D%2C%22video_codec%22%3A%5B%22h264%22%2C%22h265%22%2C%22vp9%22%5D%2C%22video_codec_non_secure%22%3A%5B%22h264%22%2C%22h265%22%2C%22vp9%22%5D%2C%22ladder%22%3A%5B%22phone%22%2C%22tv%22%5D%2C%22resolution%22%3A%5B%22sd%22%2C%22hd%22%2C%22fhd%22%5D%2C%22dynamic_range%22%3A%5B%22sdr%22%5D%7D&drm_parameters=%7B%22widevine_security_level%22%3A%5B%22HW_SECURE_DECODE%22%2C%22HW_SECURE_ALL%22%5D%2C%22hdcp_version%22%3A%5B%22HDCP_NO_DIGITAL_OUTPUT%22%5D%7D&content_id=1540068307&epg_id=1540068307&lang=hin&filters=journey_type%253Dembedded_player&request_features=consent_supported"
-
-    headers = {
-        "host": "apix.hotstar.com",
-        "x-hs-platform": "android",
-        "x-hs-request-id": "2016acc5-be94-4133-8a47-b7a6ec57172e",
-        "x-hs-client": "platform:android;app_id:com.ryzmedia.tatasky;app_version:502.0;os:Android;os_version:13;schema_version:0.0.1683;brand:OPPO;model:CPH2223;tenant:media-sdk;partner_id:tataplay;media_sdk_version:1.2.3",
-        "x-country-code": "in",
-        "x-hs-device-id": "0660abd70e5c88ae",
-        "accept-language": "eng",
-        "x-hs-accept-language": "eng",
-        "app_name": "Android",
-        "x-hs-schema-version": "0.0.1683",
-        "x-hs-usertoken": args.token,
-        "user-agent": "Hotstar;in.startv.hotstartvonly/26.03.10.1.4422 (Android/9)",
-        "x-hs-is-retry": "false",
-        "content-type": "application/x-protobuf",
-        "accept-encoding": "gzip",
+# ── 1. DD Token (local generation) ──────────────────────────────────────────
+dd_payload = {
+    "schema_version": "1",
+    "os_name": "Android OS",
+    "os_version": DEVICE_OS,
+    "platform_name": "android",
+    "platform_version": "33",
+    "device_name": f"{DEVICE_MFR}{DEVICE_MODEL}",
+    "app_device_id": APP_DEVICE_ID,
+    "app_name": "android_app",
+    "app_version": "39.61.0",
+    "player_capabilities": {
+        "audio_channel": ["STEREO"],
+        "video_codec": ["H264"],
+        "container": ["FMP4", "MATROSKA", "TS", "WEBM"],
+        "package": ["DASH", "HLS", "MSS"],
+        "resolution": ["SD", "HD", "FHD"],
+        "dynamic_range": ["SDR"]
+    },
+    "security_capabilities": {
+        "encryption": ["WIDEVINE_AES_CBCS", "WIDEVINE_AES_CTR"],
+        "widevine_security_level": ["L1"],
+        "hdcp_version": ["HDCP-2.3"]
     }
+}
 
-    try:
-        print("[*] Calling Hotstar API...")
-        response = requests.get(url, headers=headers, timeout=30)
-        
-        print(f"[+] Status: {response.status_code}")
-        print(f"[+] Total Size: {len(response.content)} bytes\n")
+DD_TOKEN = base64.b64encode(
+    json.dumps(dd_payload, separators=(",", ":")).encode()
+).decode()
 
-        if not response.ok:
-            print("[-] Error! Response:")
-            print(response.text)
-            return
+ESK_RAW = f"{DEVICE_ID}__HOBNPuy7H3T5meJJAfyLkJlHaX2dXeEB__1790933073"
+ESK = base64.b64encode(ESK_RAW.encode()).decode()
 
-        # 1. POORA HEX DUMP PRINT KARNE KE LIYE
-        print("=" * 70)
-        print(" 🔥 FULL HEX DUMP (Jaise aapki photo mein hai)")
-        print("=" * 70)
-        
-        # Aapke screenshot jaisa format print hoga
-        print(hexdump(response.content, length=args.width))
-        
-        print("\n" + "=" * 70)
-        print(" 📝 READABLE TEXT VIEW (Sirf text, dots hatakar)")
-        print("=" * 70)
-        
-        # 2. READABLE TEXT PRINT KARNE KE LIYE
-        # Yeh binary mein se non-printable characters hata kar sirf text dikhayega
-        readable_text = ''.join([chr(b) if 32 <= b <= 126 or b in (10, 13) else ' ' for b in response.content])
-        print(readable_text)
-        
-        print("\n" + "=" * 70)
-        print(" [+] Tip: Agar text terminal mein phat raha hai, toh `--width 7` use karein.")
+# ── Shared headers ──────────────────────────────────────────────────────────
+DEVICE_HEADERS = {
+    "app-name": "ZEE5",
+    "app-version": "39.61.0",
+    "app-version-code": "204312616",
+    "app-build-type": "release",
+    "app-signature-sha1": "22:3C:73:66:3F:2C:8C:78:E9:49:BD:47:3B:B2:52:C0:5D:9A:29:17",
+    "app-identifier": "com.graymatrix.did",
+    "device-name": DEVICE_NAME,
+    "device-model": DEVICE_MODEL,
+    "device-manufacturer": DEVICE_MFR,
+    "device-brand": DEVICE_BRAND,
+    "device-os-version": DEVICE_OS,
+    "device-platform": "android_mobile",
+    "device-rooted": "false",
+    "device-identifier": DEVICE_ID,
+    "x-z5-appplatform": "mobile_android",
+    "x-z5-appversion": "39.61.0",
+    "g_id": "754f0e8e-b476-456f-99dc-255afcfd5ade",
+    "accept-encoding": "gzip",
+}
 
-    except Exception as e:
-        print(f"[!] Error: {e}")
+# ── Fetch X-access-token (platform_token) ───────────────────────────────────
+async def fetch_x_access_token(client):
+    r = await client.get(
+        "https://launchapi.zee5.com/appconfig",
+        params={
+            "country": "IN", "state": "PB",
+            "platform_name": "android_app",
+            "lang": "en", "version": "1"
+        },
+        headers={
+            **DEVICE_HEADERS,
+            "host": "launchapi.zee5.com",
+            "user-agent": "okhttp/5.3.2"
+        }
+    )
+    r.raise_for_status()
+    data = r.json()
+    return data["platform_token"]["token"]
+
+# ── Fetch guest_token (jo aage authorization mein use hota hai) ─────────────
+async def fetch_guest_token(client, platform_token):
+    r = await client.post(
+        "https://useraction.zee5.com/user/",
+        headers={
+            **DEVICE_HEADERS,
+            "host": "useraction.zee5.com",
+            "content-type": "application/json; charset=UTF-8",
+            "authorization": f"Bearer {platform_token}",
+            "user-agent": "okhttp/5.3.2",
+        },
+        json={"user": {"apikey": "6BAE650FFC9A3CAA61CE54D", "aid": DEVICE_ID}}
+    )
+    r.raise_for_status()
+    return r.json()["guest_user"]
+
+# ── Main ─────────────────────────────────────────────────────────────────────
+async def main():
+    async with httpx.AsyncClient(http2=True, timeout=15.0) as client:
+        print("Fetching X-access-token...")
+        platform_token = await fetch_x_access_token(client)
+
+        print("Fetching guest token...")
+        guest_token = await fetch_guest_token(client, platform_token)
+
+        # Authorization token = "Bearer " + platform_token (jo useraction par use hota hai)
+        auth_token = f"Bearer {platform_token}"
+
+        print("\n" + "=" * 60)
+        print("  TOKENS")
+        print("=" * 60)
+        print(f"\n[1] DD TOKEN (x-dd-token):\n{DD_TOKEN}")
+        print(f"\n[2] X-ACCESS-TOKEN:\n{platform_token}")
+        print(f"\n[3] AUTHORIZATION TOKEN:\n{auth_token}")
+        print(f"\n[BONUS] Guest Token (x-z5-guest-token):\n{guest_token}")
+        print("\n" + "=" * 60)
 
 if __name__ == "__main__":
-    main()
+    asyncio.run(main())
