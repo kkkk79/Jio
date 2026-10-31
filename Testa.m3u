@@ -1,7 +1,8 @@
 #EXTM3U
-#EXTINF:-1 tvg-id="167" tvg-name="Zee TV HD" tvg-logo="https://img.media.jio.com/tvpimages/66/3/300378_1753869902174_l_medium.jpg" group-title="Entertainment",Zee TV HD
+
+#EXTINF:-1 tvg-name="Elemental 4K" group-title="Movies" tvg-logo="",Elemental 4K
 #KODIPROP:inputstream=inputstream.adaptive
 #KODIPROP:inputstream.adaptive.manifest_type=mpd
-#KODIPROP:inputstream.adaptive.license_type=clearkey
-#KODIPROP:inputstream.adaptive.license_key=a23b609b33e254a48e4fc6fa7af0fd8d:4064c52328bfe9e6008776b48a431e4b
-https://jiotvpllive.cdn.jio.com/bpk-tv/ZeeTVHD_BTS/WDVLive/index.mpd?__hdnea__=st=1789540514~exp=1789562114~acl=/bpk-tv/ZeeTVHD_BTS/WDVLive/*~hmac=777632025aac527d5a12d4a9ed6249e626d7d61e55f0301cc19f1ec52ea4c2fb|Cookie=__hdnea__=st=1789540514~exp=1789562114~acl=/bpk-tv/ZeeTVHD_BTS/WDVLive/*~hmac=777632025aac527d5a12d4a9ed6249e626d7d61e55f0301cc19f1ec52ea4c2fb&User-Agent=JioTVPlus/2.8.4_2076/PlugX(PlugX;JioSTB) JioTvPlus-AndroidTv
+#KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
+#KODIPROP:inputstream.adaptive.license_key=59a5c4102ef64bdd9044cfaf2aea8da4:3c0d922b96c5475d502c502734fce932
+https://zee5vod.akamaized.net/drm1/elemental/dash/MOVIES/V2PRIME/MULTI_AUDIO/4K/DDPLUS/MAURH/MAURH_4K_18072023_R1_pa_1532c7c11210b1522b34a922eaea7f4c/manifest-connected-4k.mpd
