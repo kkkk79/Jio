@@ -6,3 +6,12 @@
 #KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
 #KODIPROP:inputstream.adaptive.license_key=59a5c4102ef64bdd9044cfaf2aea8da4:3c0d922b96c5475d502c502734fce932
 https://zee5vod.akamaized.net/drm1/elemental/dash/MOVIES/V2PRIME/MULTI_AUDIO/4K/DDPLUS/MAURH/MAURH_4K_18072023_R1_pa_1532c7c11210b1522b34a922eaea7f4c/manifest-connected-4k.mpd
+
+
+
+#EXTINF:-1 tvg-name="Kisi Ka Bhai Kisi Ki Jaan 4K" group-title="Movies",Kisi Ka Bhai Kisi Ki Jaan 4K
+#KODIPROP:inputstream=inputstream.adaptive
+#KODIPROP:inputstream.adaptive.manifest_type=mpd
+#KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
+#KODIPROP:inputstream.adaptive.license_key=33ab292d23974e20b18814dd19b821ef:fe90e1df4bc30320da01c0cef67e1688
+https://zee5vod.akamaized.net/drm1/elemental/dash/MOVIES/V2PRIME/4K/DDPLUS/PREMIUM_BITRATE/KISI_KA_BHAI_KISI_KI_JAAN/KISI_KA_BHAI_KISI_KI_JAAN_4K_22062023_hi_b5009c20b68ba646a4e5ca97ccb12929/manifest-connected-4k.mpd
