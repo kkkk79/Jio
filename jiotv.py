@@ -28,7 +28,7 @@ SESSION = {
     "uid": "",
     "device_id": "00a70c56-d007-4343-83b1-f0d3ef8abb7f",
     "expires_at": 1793700434.118982,
-    "platform_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJwbGF0Zm9ybV9jb2RlIjoiYW5kcm9pZF90dkBhcHBsaWNhdGlvbiIsImlzc3VlZEF0IjoiMjAyNi0xMC0zMFQwOTo0ODozNC4zMzNaIiwicHJvZHVjdF9jb2RlIjoiemVlNUA5NzUiLCJ0dGwiOjg2NDAwMDAwLCJpYXQiOjE3OTMzNTM3MTR9.qGx7-_P3hZ7PrKZPD2TI5BcvaK7w2U-tZz_4RWkSUZg",
+    "platform_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJwbGF0Zm9ybV9jb2RlIjoiQG5kcm9pZEBwcEAxMjMiLCJpc3N1ZWRBdCI6IjIwMjYtMTAtMzFUMTQ6MTk6MjMuMTQwWiIsInByb2R1Y3RfY29kZSI6InplZTVAOTc1IiwidHRsIjo4NjQwMDAwMCwiaWF0IjoxNzkzNDU2MzYzfQ.kB9-uWCryHSpgpN82ykfrAHk6DvjBohW02z_Bud3600",
 }
 
 SPAPI_URL = "https://spapi.zee5.com/singlePlayback/v2/getDetails/secure"
