@@ -1,219 +1,209 @@
 #!/usr/bin/env python3
 """
-zee5_playback.py — सिर्फ playback response print करने के लिए
-
-Usage:
-    python zee5_playback.py <url_or_content_id> [--range DV|HDR10|SDR] [--show SHOW_ID]
-    python zee5_playback.py "https://www.zee5.com/movies/details/.../0-0-xxxxx"
+Tata Play JWT fetcher (Python port of the PHP script).
+Flow:
+  1. Read login session from  secure/_sessionData
+  2. GET  content-detail/pub/api/v6/channels/{id}   -> entitlements
+  3. POST auth-service/v3/sampling/token-service/token -> JWT
+  4. Cache in cache/jwt_{id} until expiresIn
 """
-from __future__ import annotations
-
-import argparse
-import asyncio
-import base64
 import json
-import re
+import os
 import sys
 import time
+import requests
+from datetime import datetime, timezone, timedelta
 
-import httpx
+# --- config ---------------------------------------------------------------
+IST            = timezone(timedelta(hours=5, minutes=30))
+USER_AGENT     = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                  "AppleWebKit/537.36 (KHTML, like Gecko) "
+                  "Chrome/129.0.0.0 Safari/537.36")
+SESSION_FILE   = "secure/_sessionData"
+CHANNELS_FILE  = "secure/TP_Custom.json"
+CACHE_DIR      = "cache"
+SPECIAL_ID     = "1000001274"
+SAMPLING_TOKEN = "ucPtCl63EsD1qBrlIhY9nw==#v2"
+DEVICE_ID      = "7683d93848b0f472c508e38b1827038a"   # hard-coded like PHP
+DATE_FMT       = "%d/%m/%Y %I:%M %p"
 
-# ══════════════════════════════════════════════════════════════════════════
-#  SESSION (आपके tokens inline — चाहें तो file से भी load कर सकते हैं)
-# ══════════════════════════════════════════════════════════════════════════
+# --- helpers --------------------------------------------------------------
+def load_json(path):
+    with open(path, "r", encoding="utf-8") as f:
+        return json.load(f)
 
-SESSION = {
-    "access_token": "eyJraWQiOiJkZjViZjBjOC02YTAxLTQ0MWEtOGY2MS0yMDllMjE2MGU4MTUiLCJ0eXAiOiJKV1QiLCJhbGciOiJSUzI1NiJ9.eyJzdWIiOiI3QTlENjI4My1BN0VGLTQ2RjMtQTRCNy0yRDVGOTcxQTQzQ0UiLCJkZXZpY2VfaWQiOiI5OTYxOGE0My0wY2JkLTQ5YjMtYjk1NC1hYTFhNGVhODIzN2YiLCJhbXIiOlsiZGVsZWdhdGlvbiJdLCJ0YXJnZXRlZF9pZCI6dHJ1ZSwiaXNzIjoiaHR0cHM6Ly91c2VyYXBpLnplZTUuY29tIiwidmVyc2lvbiI6MTEsImNsaWVudF9pZCI6InJlZnJlc2hfdG9rZW4iLCJhdWQiOlsidXNlcmFwaSIsInN1YnNjcmlwdGlvbmFwaSIsInByb2ZpbGVhcGkiLCJnYW1lLXBsYXkiXSwidXNlcl90eXBlIjoiUmVnaXN0ZXJlZCIsIm5iZiI6MTc5MzE5NjE5MiwidXNlcl9pZCI6IjdhOWQ2MjgzLWE3ZWYtNDZmMy1hNGI3LTJkNWY5NzFhNDNjZSIsInNjb3BlIjpbInVzZXJhcGkiLCJzdWJzY3JpcHRpb25hcGkiLCJwcm9maWxlYXBpIl0sInNlc3Npb25fdHlwZSI6IkdFTkVSQUwiLCJleHAiOjE3OTM1NDE3OTIsImlhdCI6MTc5MzE5NjE5MiwidGVuYW50IjoiemVlNSIsImp0aSI6ImFiODMyYzQ4LWUyZDgtNGM3NS04MzQzLTk3ZWQ2ZWJkNWYwMyJ9.ZsIkZGT3MHEu5JYeKK0MKmPwVrXNskgQi6srklxCeMtiXmzmE_LtA3VQvb10kx4QNCMC4g13gh6uN3N1hEAEh__iL4R_jVLftX7S54M2eADbrJC_GtHu1m5gUiyDwLV34nAviX7CHSP6Rq7HKR10-ensup0GKOChcSL_A8Vce31-fpV1cc4-mByJDA21q1nZxekjr9TJR1VDfrxfZI-kTEap7as_x8ZcrrsLkExdYjGOX8dexBLaCpgaaBzrfy1i-AtH36Bu9-4pUgV-hx0J8cPF1e3gTDCtzG-bZjquL0bVWndUAc0cac-3t03WdKeRgtDT1zoN13LHXxwskDc1RQ",
-    "refresh_token": "c550507215f072495f31c9e637e9b9d7e62fa55c4e6d13003a2a1784b5cf2dc7",
-    "uid": "",
-    "device_id": "00a70c56-d007-4343-83b1-f0d3ef8abb7f",
-    "expires_at": 1793700434.118982,
-    "platform_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJwbGF0Zm9ybV9jb2RlIjoiQG5kcm9pZEBwcEAxMjMiLCJpc3N1ZWRBdCI6IjIwMjYtMTAtMzFUMTQ6MTk6MjMuMTQwWiIsInByb2R1Y3RfY29kZSI6InplZTVAOTc1IiwidHRsIjo4NjQwMDAwMCwiaWF0IjoxNzkzNDU2MzYzfQ.kB9-uWCryHSpgpN82ykfrAHk6DvjBohW02z_Bud3600",
-}
-
-SPAPI_URL = "https://spapi.zee5.com/singlePlayback/v2/getDetails/secure"
-
-
-# ══════════════════════════════════════════════════════════════════════════
-#  HELPERS
-# ══════════════════════════════════════════════════════════════════════════
-
-def build_xdd(range_mode: str = "DV") -> str:
-    """x-dd-token (device capabilities JSON → base64)"""
-    if range_mode == "DV":
-        dr = ["SDR", "DolbyVision"]
-    elif range_mode == "HDR10":
-        dr = ["SDR", "HDR10+", "HDR"]
-    else:
-        dr = ["SDR"]
-    caps = {
-        "os_name": "Android", "os_version": "9",
-        "platform_name": "ctv_android", "platform_version": "28",
-        "device_name": "4K Hisense Android TV", "device_type": "tv",
-        "app_name": "ctv_android", "app_version": "5.42.0",
-        "player_capabilities": {
-            "audio_channel": ["DOLBY_ATMOS"],
-            "video_codec": ["HEVC"],
-            "resolution": ["UHD"],
-            "dynamic_range": dr,
-        },
-        "security_capabilities": {
-            "encryption": ["WIDEVINE_AES_CTR", "WIDEVINE_AES_CBCS"],
-            "widevine_security_level": ["L1"],
-            "hdcp_version": ["HDCP_V2_2"],
-        },
+def load_credentials():
+    """Extract the 5 auth fields from the login JSON."""
+    raw = load_json(SESSION_FILE)
+    d = raw["data"]
+    return {
+        "accessToken": d["accessToken"],
+        "refreshToken": d.get("refreshToken"),
+        "sid":         d["userDetails"]["sid"],
+        "sname":       d["userDetails"]["sName"],
+        "profileId":   d["userProfile"]["id"],
     }
-    return base64.b64encode(
-        json.dumps(caps, separators=(",", ":")).encode()
-    ).decode()
 
+def to_seconds(v):
+    """Convert unix seconds OR milliseconds to seconds."""
+    try:
+        v = int(v)
+    except (TypeError, ValueError):
+        return None
+    return v // 1000 if v > 10_000_000_000 else v
 
-def extract_id(url_or_id: str) -> str:
-    if re.match(r"^\d+-\d+-\w+$", url_or_id):
-        return url_or_id
-    path = url_or_id.rstrip("/").split("?")[0]
-    for part in reversed(path.split("/")):
-        if re.match(r"^\d+-\d+-\w+$", part):
-            return part
-    sys.exit(f"[!] Cannot extract content ID from: {url_or_id}")
+def find_license_url(channel_id):
+    """Look up widevine license_url from the local channels JSON."""
+    try:
+        channels = load_json(CHANNELS_FILE)
+    except FileNotFoundError:
+        return None
+    for ch in channels:
+        if str(ch.get("channel_id")) == str(channel_id):
+            return ch.get("license_url")
+    return None
 
+# --- API calls ------------------------------------------------------------
+def fetch_channel_details(channel_id, auth):
+    """GET channel details to obtain the entitlement `bid`."""
+    url = (f"https://tm.tapi.videoready.tv/content-detail/pub/api/v6/"
+           f"channels/{channel_id}?platform=WEB")
 
-# ══════════════════════════════════════════════════════════════════════════
-#  PLAYBACK CALL
-# ══════════════════════════════════════════════════════════════════════════
-
-async def spapi_call(content_id: str, show_id: str = "",
-                     range_mode: str = "DV") -> dict:
-    pt  = SESSION["platform_token"] or SESSION["access_token"]
-    jwt = SESSION["access_token"]
-    did = SESSION["device_id"]
-    xdd = build_xdd(range_mode)
-
-    params = {
-        "content_id": content_id, "show_id": show_id,
-        "device_id": did, "session_id": "",
-        "check_parental_control": "false", "current_parental_control": "",
-        "country": "IN", "platform_name": "ctv_android", "state": "IN",
-        "translation": "en", "display_language": "en",
-        "user_language": "hi,en", "collection_id": "",
-        "app_version": "5.42.0", "gender": "", "age": "",
-        "brand": "zee5dl", "model": "zee5dl", "version": "12",
-    }
-    body = {
-        "x-access-token":   pt,
-        "Authorization":    f"bearer {jwt}",
-        "X-Z5-Guest-Token": "",
-        "x-dd-token":       xdd,
+    device_details = {
+        "pl": "web", "os": "WINDOWS", "lo": "en-us", "app": "1.44.7",
+        "dn": "PC", "bv": 129, "bn": "CHROME",
+        "device_id": "",                    # empty in call #1
+        "device_type": "WEB", "device_platform": "PC",
+        "device_category": "open",
+        "manufacturer": "WINDOWS_CHROME_129", "model": "PC",
+        "sname": auth["sname"],
     }
     headers = {
-        "Authorization":     f"bearer {jwt}",
-        "Content-Type":      "application/json; charset=utf-8",
-        "X-ACCESS-TOKEN":    pt,
-        "X-User-Type":       "premium",
-        "X-Z5-AppPlatform":  "Android TV",
-        "X-Z5-Appversion":   "5.40.0",
-        "profile-id":        "df717b00-4c56-431e-8fa7-3e885a3f47b5",
+        "accept":              "*/*",
+        "accept-language":     "en-US,en;q=0.9",
+        "authorization":       f"bearer {auth['accessToken']}",
+        "cache-control":       "no-cache",
+        "device_details":      json.dumps(device_details, separators=(",", ":")),
+        "platform":            "web",
+        "pragma":              "no-cache",
+        "profileid":           auth["profileId"],
+        "Referer":             "https://watch.tataplay.com/",
+        "Origin":              "https://watch.tataplay.com",
+        "Referrer-Policy":     "strict-origin-when-cross-origin",
+        "User-Agent":          USER_AGENT,
+    }
+    r = requests.get(url, headers=headers, timeout=15)
+    r.raise_for_status()
+    return r.json()
+
+def fetch_jwt(auth, epids):
+    """POST to token-service -> returns full JSON response."""
+    url = ("https://tm.tapi.videoready.tv/auth-service/v3/"
+           "sampling/token-service/token")
+    body = {
+        "action":          "stream",
+        "epids":           epids,
+        "samplingExpiry":  SAMPLING_TOKEN,
+    }
+    device_details = {
+        "pl": "web", "os": "WINDOWS", "lo": "en-us", "app": "1.44.7",
+        "dn": "PC", "bv": 129, "bn": "CHROME",
+        "device_id": DEVICE_ID,             # hard-coded in call #2
+        "device_type": "WEB", "device_platform": "PC",
+        "device_category": "open",
+        "manufacturer": "WINDOWS_CHROME_129", "model": "PC",
+        "sname": auth["sname"],
+    }
+    headers = {
+        "accept":              "*/*",
+        "accept-language":     "en-US,en;q=0.9",
+        "authorization":       f"bearer {auth['accessToken']}",
+        "content-type":        "application/json",
+        "device_details":      json.dumps(device_details, separators=(",", ":")),
+        "locale":              "ENG",
+        "platform":            "android",   # <-- as in PHP
+        "pragma":              "no-cache",
+        "profileid":           auth["profileId"],
+        "x-device-platform":   "PC",
+        "x-device-type":       "WEB",
+        "x-subscriber-id":     auth["sid"],
+        "x-subscriber-name":   auth["sname"],
+        "Referer":             "https://watch.tataplay.com/",
+        "Origin":              "https://watch.tataplay.com",
+        "User-Agent":          USER_AGENT,
+    }
+    r = requests.post(url, headers=headers, data=json.dumps(body), timeout=15)
+    r.raise_for_status()
+    return r.json()
+
+# --- orchestration --------------------------------------------------------
+def get_jwt(channel_id):
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    cache_file = os.path.join(CACHE_DIR, f"jwt_{channel_id}")
+
+    # 1) cache hit?
+    if os.path.exists(cache_file):
+        try:
+            with open(cache_file, "r", encoding="utf-8") as f:
+                cached = json.load(f)
+            if cached.get("expire"):
+                dt = datetime.strptime(cached["expire"], DATE_FMT).replace(tzinfo=IST)
+                if dt.timestamp() > time.time():
+                    return cached
+        except Exception:
+            pass  # corrupt cache -> refetch
+
+    # 2) creds
+    auth = load_credentials()
+
+    # 3) entitlement bid
+    try:
+        details = fetch_channel_details(channel_id, auth)
+    except Exception as e:
+        return {"error": f"channel-details failed: {e}"}
+
+    entitlements = (details.get("data", {})
+                            .get("detail", {})
+                            .get("entitlements") or [])
+    if not entitlements:
+        return {"error": "Missing entitlements data."}
+
+    str_ent = [str(x) for x in entitlements]
+    if SPECIAL_ID in str_ent:
+        epids = [{"epid": "Subscription", "bid": SPECIAL_ID}]
+    else:
+        epids = [{"epid": "Subscription", "bid": str_ent[0]}]
+
+    # 4) JWT
+    try:
+        tok = fetch_jwt(auth, epids)
+    except Exception as e:
+        return {"error": f"token-service failed: {e}"}
+
+    payload = tok.get("data") or {}
+    jwt = payload.get("token")
+    if not jwt:
+        return {"error": tok}
+
+    # 5) format expiry in IST
+    secs = to_seconds(payload.get("expiresIn"))
+    expire_str = datetime.fromtimestamp(secs, tz=IST).strftime(DATE_FMT) if secs else ""
+
+    result = {
+        "Type":     "TP Jwt API (Python)",
+        "widevine": find_license_url(channel_id),
+        "jwt":      jwt,
+        "expire":   expire_str,
+        "NOTE":     "Personal Use only!",
     }
 
-    async with httpx.AsyncClient(follow_redirects=True, timeout=30.0) as c:
-        r = await c.post(SPAPI_URL, params=params, json=body, headers=headers)
-        r.raise_for_status()
-        return r.json()
+    with open(cache_file, "w", encoding="utf-8") as f:
+        json.dump(result, f, indent=2, ensure_ascii=False)
+    return result
 
-
-# ══════════════════════════════════════════════════════════════════════════
-#  MAIN
-# ══════════════════════════════════════════════════════════════════════════
-
-def main():
-    ap = argparse.ArgumentParser(description="ZEE5 playback response printer")
-    ap.add_argument("url", help="ZEE5 URL or content_id")
-    ap.add_argument("--show", default="", help="show_id (episodes ke liye)")
-    ap.add_argument("--range", "-r", default="DV",
-                    choices=["DV", "HDR10", "HDR", "SDR"],
-                    help="Dynamic range (default: DV)")
-    ap.add_argument("--raw", action="store_true",
-                    help="Only print raw JSON (no pretty summary)")
-    args = ap.parse_args()
-
-    content_id = extract_id(args.url)
-
-    print(f"[*] Calling SPAPI for: {content_id}")
-    print(f"[*] device_id : {SESSION['device_id']}")
-    print(f"[*] range     : {args.range}\n")
-
-    try:
-        data = asyncio.run(spapi_call(content_id, show_id=args.show,
-                                      range_mode=args.range))
-    except httpx.HTTPStatusError as e:
-        print(f"[✗] HTTP {e.response.status_code}: {e.response.text[:500]}")
-        sys.exit(1)
-    except Exception as e:
-        print(f"[✗] {e}")
-        sys.exit(1)
-
-    # ── Raw JSON ─────────────────────────────────────────────
-    print("=" * 70)
-    print("RAW RESPONSE")
-    print("=" * 70)
-    print(json.dumps(data, indent=2, ensure_ascii=False))
-
-    if args.raw:
-        return
-
-    # ── Pretty summary ───────────────────────────────────────
-    asset  = data.get("assetDetails") or {}
-    key_os = data.get("keyOsDetails") or {}
-    title  = asset.get("title", "—")
-    dur    = asset.get("duration", 0)
-    is_drm = bool(asset.get("is_drm", 0))
-    mpd    = (asset.get("video_url") or {}).get("mpd", "")
-    hls    = (asset.get("video_url") or {}).get("hls", "")
-
-    print("\n" + "=" * 70)
-    print("SUMMARY")
-    print("=" * 70)
-    print(f"  title        : {title}")
-    print(f"  content_id   : {content_id}")
-    if show_id := args.show:
-        print(f"  show_id      : {show_id}")
-    print(f"  duration     : {dur // 60}m{dur % 60:02d}s ({dur}s)")
-    print(f"  DRM          : {'Widevine L1' if is_drm else 'Clear'}")
-
-    if mpd:
-        print(f"  MPD          : {mpd}")
-    if hls:
-        print(f"  HLS          : {hls}")
-
-    # DRM tokens (license call में चाहिए)
-    nl   = key_os.get("nl", "")
-    sdrm = key_os.get("sdrm", "")
-    if nl or sdrm:
-        print("\n  ── DRM tokens ──")
-        if nl:
-            print(f"  nl           : {nl}")
-        if sdrm:
-            print(f"  sdrm         : {sdrm}")
-        if nl:
-            print(f"  license hdr  : customdata = Nagra_{nl}")
-            print(f"                 nl         = {nl}")
-
-    # Languages
-    al = asset.get("audio_languages") or []
-    sl = asset.get("subtitle_languages") or []
-    if al:
-        print(f"  audio langs  : {', '.join(al)}")
-    if sl:
-        print(f"  subs langs   : {', '.join(sl)}")
-
-    # License URL hint
-    if is_drm and nl:
-        print("\n  ── License endpoint ──")
-        print("  POST https://spapi.zee5.com/widevine/getLicense")
-        print(f"    headers: customdata=Nagra_{nl}, nl={nl}")
-
-    print()
-
-
+# --- CLI ------------------------------------------------------------------
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) < 2:
+        print(json.dumps({"error": "usage: python tp_jwt.py <channel_id>"}, indent=2))
+        sys.exit(1)
+    print(json.dumps(get_jwt(sys.argv[1]), indent=2, ensure_ascii=False))
