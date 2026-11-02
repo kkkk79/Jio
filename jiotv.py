@@ -1,189 +1,161 @@
 #!/usr/bin/env python3
+"""
+ZEE5 Premium Playback Fetcher
+- Loads session.json (premium tokens from OTP login)
+- Uses macOS DD token for web playback
+- Input: content ID → full JSON response print
+
+Prerequisites:
+    session.json must exist (run original script with --login first)
+    if expired: run original script with --refresh
+
+⚠️ Educational only — no DRM key extraction, no CDM
+"""
+
 import sys
+import json
+import time
+from pathlib import Path
 import requests
-import xml.etree.ElementTree as ET
-import base64
 import urllib3
-from pywidevine import Cdm
-from pywidevine.device import Device, DeviceTypes
-from pywidevine.pssh import PSSH
 
 urllib3.disable_warnings()
 
-LICENSE_URL = "https://spapi.zee5.com/widevine/getlicense"
+PLAYBACK_URL = "https://spapi.zee5.com/singlePlayback/v2/getDetails/secure"
+SESSION_FILE = Path(__file__).resolve().parent / "session.json"
 
-EMBEDDED_PRIVKEY = """-----BEGIN RSA PRIVATE KEY-----
-MIIEowIBAAKCAQEA4dEBkfGhaiEflwtV1eUZg2QMSazx4EzTttdAeggxzfaGD0rF
-1Y6Gieo49WGJnj+9UlTHUeLhMl67+ad7YjnKREEyQFR1Ji95jMlhAk4y0JY3Oh15
-fvN2h8zRDUgdqSrWa3dO04Qn1vlVirNENQylAc3Ee6r9upjf4nA92fsOmMEfK2V/
-4w6rvNJ5YMrzn9yqoFhIY5J1o+xx/6yRZHILf5SVxbqZ3NrpZXHhDF66Oz4ykzMg
-oQsU5Hw6ghiZmTx/E102f132pfgUzI0dwRvwvTAIFmblX3ymhb+aRQA1nm9iSwTY
-2NnhcZ1uvZrtk93hGuJbN2yXXbcc49a1dkhaGwIDAQABAoIBAF83Axv4D/ERhWHp
-WCiH4MGbgmjgYN6MVmrOiTPLV8C6FV3GT/OTlJv7ZEfm+CF/S8M21xJqgTz9X/JN
-EcPhjS1JdjhUxE61DuHzmZFgyqFT7XZ2Lh/+5TgufulEQqltVBrdJCIgo7HL0Sta
-GkTqD3tauWHRwAmZYzF11UafytBSNxpJP+hUWHbhFRCOiH0pIdpC6W7CGCVCewE9
-nYgcrquq6Qczu5o50X79yg9VrqBysZssDO74L4xuG8wd+7V0VFQUk9TM7FVs6MBK
-HuFSgeJS4tePYGhzEikH5rT8l9QbnNdG5cFKFKG5S9IvdBCwst5npFgSer3w5sXe
-Uaj4mekCgYEA9FyKB3pAFBnsvEpNjMWAxhwSGFrTX4A2EsKqJK6g8zDdsCFm7uTB
-Lt4IspEN22j+GF2GcQAt9j1IBJlMwWkbkeM53WMXptnx/B1SfBP/B6/3trK0ZxbC
-fNjcUbn/1OgEUuDKhU8ihWLFq1e/2621QzjrgHqR1wroCyCqquzcDrkCgYEA7JJZ
-n2ft3+FluRIQuVbAdFtk0CFks7bYDJ0+d650VwlFFeXMbpvySNr4du46+/lpV1JY
-ddkPDGzHQNDWL1J+VrBLS7hlVgO8aHJbDxvwzB8RxxTPriFXS4x0Hct0K/TI5/zm
-V5gKQ9H6bd8oVcC0vZfBA4MBoA6qUj9WkV01JXMCgYAdlDoND6pEBKNYY3IhsSKW
-WH2EPzJI5B8nhDLOP+kxpt+e21w3XK9Zufy5iL9xqLLhRijo8smdfeuCyv+0hcGV
-ljjB6KXLR6R4DSCX7l+3kYBduCIIPIQMUr/QkMA8CF3FnnpFSr/1/2/H/tY1hEBl
-w7UWF0AiFKrj9e9Sw1sb2QKBgC8Pae6w8PwBTYgEVPlZjY1YBPT2P58Ud2QC/8M1
-HAWYXXrerM0wDoF5tcWK3Ib1dYQeaGSBGmJBXV3CbWkagvFhvojAlMAInDk2znBy
-AXPJlnLA7BNapI/tz8eBiomX90NW5sd0Ak69fZDPvKlaXVn9zzKQpAkgAbe8y868
-+O6LAoGBALSGhzrIQ35ZDSOGMrpEDGviub882IFlvdUY57qlTjFjm/7PiIIwtpJg
-mdFsbLM+HT0YLdKcXrMPqxemsrL67Pq4DurpZ/3cwl5306WVozrEdOI/y5UZmsaM
-KEAWd672ERnMLDEB9zz4E45pFwHWisFGljginly9ed91pXT60P8X
------END RSA PRIVATE KEY-----"""
-
-EMBEDDED_CLIENT_ID = (
-    "CAESngsK3gMIAhIQErpxKtNQ2K/L12xxhkQsKRjLurDRBiKOAjCCAQoCggEBAOHRAZHxoWohH5cL"
-    "VdXlGYNkDEms8eBM07bXQHoIMc32hg9KxdWOhonqOPVhiZ4/vVJUx1Hi4TJeu/mne2I5ykRBMkBU"
-    "dSYveYzJYQJOMtCWNzodeX7zdofM0Q1IHakq1mt3TtOEJ9b5VYqzRDUMpQHNxHuq/bqY3+JwPdn7"
-    "DpjBHytlf+MOq7zSeWDK85/cqqBYSGOSdaPscf+skWRyC3+UlcW6mdza6WVx4Qxeujs+MpMzIKEL"
-    "FOR8OoIYmZk8fxNdNn9d9qX4FMyNHcEb8L0wCBZm5V98poW/mkUANZ5vYksE2NjZ4XGdbr2a7ZPd"
-    "4RriWzdsl123HOPWtXZIWhsCAwEAASj9iQFIAVKqAQgBEAAagQEEKLJ9YNbWwXFQ3JxIJdpXObD1"
-    "j+Gf6xXrc0R5t9RU+n2IOoHlEJTKx8nZumoI+CpgcuvaDkP9Dq2CYtL+nAFBcl4TltDaLfKDwMjZ"
-    "L3YtVDkcKJMForhaFzZlj+iFbyZZcOE/MKn6M5eBs3qr7Jb4mMBK2ZnNfi6GzJD1XkVZ8xIiIClU"
-    "6NETMIrKio/9bnZwS3ffmA1675g5R2mUDZsdCnMbEoACfoa1R8ChcMgQdRGIHHB+6jfCv+z+UxZI"
-    "08ceJ/M1RmiSC2qdvhkquMsMY4ndzWlz1SpxQkH6xVN1vkI8p1mutezXjtbfx1M+fGMpkPve0BAx"
-    "AUS7PmV0WXj5zP+36RQUJt5SfV6tqbr+8olUbPYZ5vC3oc5GuV0t5D5CikvLM/OdCFbSASMAKV0v"
-    "RR717e2gUyko55BAVVsnP2fffqh+UkLRtH8CDuDb2nM6KSuI8yNrQNcm9rsBHj0ghtTaVOwFiLrz"
-    "UrsmC3yY5l7TADgJSimmjm5YwdiR4PGhHBYaG5lp7mypPHm+KmF7VHICtFUQ/wManqmRxFamMo9O"
-    "8IkCvRq3BQqxAggBEhCIubb/XzC7Dee3BOIFi/0uGJqswfIFIo4CMIIBCgKCAQEAl3Pe8lay32Gj"
-    "norFbjXp1wxYj/22QXxFRfoeu0f/vBsIeGGSWzsCv33Tayioow9nzEu+iSlg1Pnqg+Z2g2Jch7+R"
-    "+VHBhRyn3lgNAeQ1tXX34MOCeqYBc443GUUQPVY+z1xQrTZ+p419ZnyxI+yupk0s6JhclCjWimxm"
-    "2444vDaHzJoOsRdVzT1R1WHPCvjtIdXgGf/9vrlfgMHIcARsL6d3/1Ecp4lJ70q7PxLv5Czfaare"
-    "lNBfzXDd9DHCek+BHSe7vSgWlhdA4vsHL1ioQR5TKu/3oZqSu4jdDrwfASsS1tE1cH3VRN1Iu7hv"
-    "LK9i0FjHhM6s4y3GToVwK+PiewIDAQABKP2JAUgBEoADsfI+fRY0cPG8KbKUnk9cSfone0G2f1Db"
-    "Zwu50K1qZRA6peW73HU5b2+tJlVob+5d0fDNORlIddGDgN5ATEId+LlnbW7L2Pg/zH0aJxO61eem"
-    "caEnxEbQ5iFBWUXkqx9kfNB3rkN8dbSdsg1nLdVHRw5IAMMBcfFdBR2QzCbbYTd4aUBpsmy/5xKy"
-    "qkB/gTWAvxBiYQs10MLhmcH8H0BVOcKQJycgm4iyfeZ4jvsV8Olhiwmc0q3xaw/Zp7Cnu5qA34yj"
-    "LeacKbTdXqoKhj5XBqtvhHTmPEVbc35k2wtoh7sDcwwbhucWqT4Jw4CA4LDCevWXesO7AKLzkP9E"
-    "HG02Wo8q3Vvl6ZCpY1aGqrff6t5imoISSStmyZfP/RDM7FJp0JdjphemjvMc0FwNf9QceBdQ8UPH"
-    "56Rz0n3JQcYHGriL39XIDHzbHxFE66eVOER0ku851umiUhcoSlYEuUKj6jPAHjS9NXRG1zDvsLHP"
-    "4bvQqRl2fjAPyO5uhJXz442XGjAKDGNvbXBhbnlfbmFtZRIgU2hlbnpoZW4gS1RDIHRlY2hub2xv"
-    "Z3kgQ28uLEx0ZC4aEQoKbW9kZWxfbmFtZRIDNjVGGiAKEWFyY2hpdGVjdHVyZV9uYW1lEgthcm1l"
-    "YWJpLXY3YRoZCgtkZXZpY2VfbmFtZRIKQW5kcm9pZCBUVhoYCgxwcm9kdWN0X25hbWUSCFNNQVJU"
-    "IFRWGmQKCmJ1aWxkX2luZm8SVjkuMCB8IEFuZHJvaWQgfCBUViB8IGFybWVhYmktdjdhIHwgQ0Ug"
-    "Q0RNIDE0LjEuMiB8IEFBcmNoMzIgfCBMb2dnaW5nIEVuYWJsZWQgfCBSZWxlYXNlGh4KFHdpZGV2"
-    "aW5lX2NkbV92ZXJzaW9uEgYxNC4wLjAaJAofb2VtX2NyeXB0b19zZWN1cml0eV9wYXRjaF9sZXZl"
-    "bBIBMDIUCAEQASAEKA4wAUAASABIAVABWAA="
+# ═══ Web/macOS profile constants ═══
+MACOS_DD_TOKEN = (
+    "eyJzY2hlbWFfdmVyc2lvbiI6IjEiLCJvc19uYW1lIjoiTWFjT1NZIiwib3NfdmVyc2lvbiI6IjEwLjE1LjciLCJwbGF0"
+    "Zm9ybV9uYW1lIjoiQ2hyb21lIiwicGxhdGZvcm1fdmVyc2lvbiI6IjEwNCIsImRldmljZV9uYW1lIjoiIiwiYXBwX25h"
+    "bWUiOiJ3ZWJfYXBwIiwiYXBwX3ZlcnNpb24iOiIyLjUyLjMxIiwicGxheWVyX2NhcGFiaWxpdGllcyI6eyJhdWRpb19j"
+    "aGFubmVsIjpbIlNURVJFTyJdLCJ2aWRlb19jb2RlYyI6WyJIMjY0Il0sImNvbnRhaW5lciI6WyJNUDQiLCJUUyJdLCJw"
+    "YWNrYWdlIjpbIkRBU0giLCJITFMiXSwicmVzb2x1dGlvbiI6WyIyNDBwIiwiU0QiLCJIRCIsIkZIRCJdLCJkeW5hbWlj"
+    "X3JhbmdlIjpbIlNEUiJdfSwic2VjdXJpdHlfY2FwYWJpbGl0aWVzIjp7ImVuY3J5cHRpb24iOlsiV0lERVZJTkVfQUVT"
+    "X0NUUiJdLCJ3aWRldmluZV9zZWN1cml0eV9sZXZlbCI6WyJMMyJdLCJoZGNwX3ZlcnNpb24iOlsiSERDUF9WMSIsIkhE"
+    "Q1BfVjIiLCJIRENQX1YyXzEiLCJIRENQX1YyXzIiXX19"
 )
 
+WEB_UA        = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/104.0.0.0 Safari/537.36"
+WEB_DEVICE_ID = "8d94eb97-73be-441d-a77b-76d72cc4ee75"
+WEB_UID       = "8a3ed4e0-d40e-4ef9-913e-34cf58ac52a4"
 
-def extract_pssh(mpd_url: str) -> str:
-    wv_uuid = "edef8ba9-79d6-4ace-a3c8-27dcd51d21ed"
-    cenc_ns = "urn:mpeg:cenc:2013"
-    r = requests.get(mpd_url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15, verify=False)
-    r.raise_for_status()
+
+def load_session():
+    """Load session.json — return dict or None."""
+    if not SESSION_FILE.exists():
+        print(f"[!] {SESSION_FILE.name} not found in {SESSION_FILE.parent}")
+        print("    → Run original script with --login to create it")
+        return None
     try:
-        root = ET.fromstring(r.text)
-    except ET.ParseError as e:
-        raise RuntimeError(f"MPD parse failed: {e}")
-    for cp in root.iter():
-        if not cp.tag.endswith("ContentProtection"):
-            continue
-        if cp.get("schemeIdUri") != f"urn:uuid:{wv_uuid}":
-            continue
-        for child in cp.iter(f"{{{cenc_ns}}}pssh"):
-            if child.text:
-                return child.text.strip()
-    for pssh in root.iter(f"{{{cenc_ns}}}pssh"):
-        if pssh.text:
-            return pssh.text.strip()
-    return ""
+        data = json.loads(SESSION_FILE.read_text(encoding="utf-8"))
+    except Exception as e:
+        print(f"[!] session.json parse error: {e}")
+        return None
+
+    if not (data.get("x-access-token") and data.get("Authorization")):
+        print("[!] session.json missing x-access-token or Authorization")
+        return None
+
+    expires_at = data.get("expires_at", 0)
+    if expires_at and time.time() >= expires_at:
+        remaining = int(time.time() - expires_at)
+        print(f"[!] session.json expired {remaining // 60}m ago")
+        print("    → Run original script with --refresh to renew")
+        return None
+    return data
 
 
-def extract_keys(pssh_b64: str, nl: str, customdata: str) -> list[str]:
-    cdm = Cdm.from_device(Device(
-        type_=DeviceTypes.ANDROID,
-        security_level=3,
-        flags={},
-        private_key=EMBEDDED_PRIVKEY,
-        client_id=base64.b64decode(EMBEDDED_CLIENT_ID),
-    ))
-    sid = cdm.open()
-    try:
-        challenge = cdm.get_license_challenge(sid, PSSH(pssh_b64))
-        headers = {
-            "content-type": "application/octet-stream",
-            "user-agent": "com.graymatrix.did;android_mobile;39.61.0(204312616);Android(12);Xiaomi(M2010J19SI)",
-            "nl": nl,
-            "customdata": customdata,
-            "accept-encoding": "gzip",
-        }
-        r = requests.post(LICENSE_URL, data=challenge, headers=headers, timeout=40, verify=False)
-        if r.status_code != 200 or not r.content:
-            raise RuntimeError(f"License server HTTP {r.status_code}: {r.text[:200]}")
-        cdm.parse_license(sid, r.content)
-        keys = []
-        for k in cdm.get_keys(sid):
-            ktype = k.type.name if hasattr(k.type, "name") else str(k.type)
-            if "CONTENT" in ktype.upper():
-                keys.append(f"{k.kid.hex}:{k.key.hex()}")
-        return keys
-    finally:
-        cdm.close(sid)
+def load_premium_tokens():
+    """Convert session.json to tokens dict (same shape as original script)."""
+    session = load_session()
+    if not session:
+        return None
+    return {
+        "x_access":      session["x-access-token"],
+        "authorization": session["Authorization"],
+        "device_id":     session.get("device_id") or WEB_DEVICE_ID,
+        "uid":           session.get("uid") or WEB_UID,
+        "expires_at":    session.get("expires_at", 0),
+    }
+
+
+def fetch_playback_premium(content_id: str, tokens: dict):
+    """Premium playback call — macOS DD token, desktop_web platform."""
+    params = {
+        "content_id":              content_id,
+        "device_id":               WEB_DEVICE_ID,
+        "ppid":                    WEB_DEVICE_ID,
+        "platform_name":           "desktop_web",
+        "translation":             "en",
+        "user_language":           "hi",
+        "country":                 "IN",
+        "state":                   "PB",
+        "app_version":             "5.1.4",
+        "user_type":               "premium",
+        "check_parental_control":  "false",
+        "gender":                  "Male",
+        "age_group":               "33-44",
+        "uid":                     tokens.get("uid") or WEB_UID,
+        "version":                 "15",
+    }
+    headers = {
+        "User-Agent":     WEB_UA,
+        "Accept":         "application/json",
+        "Content-Type":   "application/json",
+        "authority":      "spapi.zee5.com",
+        "origin":         "https://www.zee5.com",
+        "referer":        "https://www.zee5.com/",
+        "x-access-token": tokens["x_access"],
+        "Authorization":  tokens["authorization"],
+        "x-dd-token":     MACOS_DD_TOKEN,
+    }
+    body = {
+        "x-access-token": tokens["x_access"],
+        "Authorization":  tokens["authorization"],
+        "x-dd-token":     MACOS_DD_TOKEN,
+    }
+    return requests.post(
+        PLAYBACK_URL, params=params, headers=headers, json=body,
+        cookies={"variant": "v2"}, timeout=20, verify=False,
+    )
 
 
 def main():
-    print("=== ZEE5 Widevine Key Extractor ===\n")
+    print("=" * 58)
+    print("  ZEE5 Premium Playback Fetcher".center(58))
+    print("=" * 58)
+    print("  Auth   : session.json (premium tokens)".center(58))
+    print("  Device : macOS / desktop_web / DD-MacOS".center(58))
+    print("  Note   : MPD/movies path only (not live channels)".center(58))
+    print("=" * 58 + "\n")
 
-    mpd_url = input("MPD URL  : ").strip()
-    if not mpd_url:
-        print("[!] MPD URL required.")
+    tokens = load_premium_tokens()
+    if not tokens:
         sys.exit(1)
 
-    nl = input("NL token : ").strip()
-    if not nl:
-        print("[!] NL token required.")
+    remaining = int(tokens["expires_at"] - time.time()) if tokens["expires_at"] else -1
+    if remaining > 0:
+        print(f"[Auth] premium tokens loaded (expires in {remaining // 60}m)\n")
+    else:
+        print("[Auth] premium tokens loaded\n")
+
+    content_id = input("Content ID (e.g. 0-0-1234567): ").strip()
+    if not content_id:
+        print("[!] Content ID required.")
         sys.exit(1)
 
-    customdata = input("CustomData (sdrm): ").strip()
-    if not customdata:
-        print("[!] CustomData required.")
-        sys.exit(1)
+    print(f"\n[*] Playback request: content_id={content_id}")
+    r = fetch_playback_premium(content_id, tokens)
+    print(f"[←] HTTP {r.status_code}\n")
 
-    print("\n[*] Fetching PSSH from MPD...")
+    if r.status_code != 200:
+        print(f"[!] Server error body (first 500 chars):\n{r.text[:500]}\n")
+
     try:
-        pssh = extract_pssh(mpd_url)
-    except Exception as e:
-        print(f"[!] PSSH extraction failed: {e}")
-        sys.exit(1)
-
-    if not pssh:
-        print("[!] No Widevine PSSH found in MPD.")
-        sys.exit(1)
-
-    print(f"[+] PSSH: {pssh[:60]}...")
-    print("[*] Requesting license keys...\n")
-
-    try:
-        keys = extract_keys(pssh, nl, customdata)
-    except Exception as e:
-        print(f"[!] Key extraction failed: {e}")
-        sys.exit(1)
-
-    if not keys:
-        print("[!] No CONTENT keys returned.")
-        sys.exit(1)
-
-    print("=" * 45)
-    print("  CLEARKEYS")
-    print("=" * 45)
-    for k in keys:
-        print(f"  {k}")
-    print("=" * 45)
-
-    print(f"\n[+] Clearkey format:")
-    for k in keys:
-        kid, key = k.split(":", 1)
-        print(f"  {mpd_url}?|drmScheme=clearkey&drmLicense={kid}:{key}")
+        print(json.dumps(r.json(), indent=2, ensure_ascii=False))
+    except Exception:
+        print(r.text[:5000])
 
 
 if __name__ == "__main__":
