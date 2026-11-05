@@ -401,7 +401,7 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .poster-badge{position:absolute;top:5px;left:5px;background:var(--gold);color:#000;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px}
 
 /* ── SEARCH ── */
-.search-wrap{padding:16px 16px 8px}
+.search-wrap{padding:16px 16px 8px;width:100%;overflow:hidden;}
 .search-bar{
   display:flex;align-items:center;gap:10px;
   background:#1c1c1e;border:1px solid #2c2c2e;
@@ -411,7 +411,7 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .search-bar svg{width:18px;height:18px;fill:none;stroke:#8e8e93;stroke-width:2;flex-shrink:0}
 .search-bar input{
   flex:1;background:none;border:none;color:#f5f5f7;
-  font-size:16px;padding:13px 0;outline:none
+  font-size:16px;padding:13px 0;outline:none; width: 100%;
 }
 .search-bar input::placeholder{color:#636366}
 .search-clear{
@@ -429,10 +429,11 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 /* Trending – portrait */
 .content-grid{
   display:grid;
-  grid-template-columns:repeat(2,1fr);
-  gap:14px
+  grid-template-columns:repeat(2, minmax(0, 1fr));
+  gap:14px;
+  width: 100%;
 }
-.g-card{cursor:pointer;position:relative}
+.g-card{cursor:pointer;position:relative; min-width: 0;}
 .g-card-img{
   width:100%;
   height:220px;
@@ -448,7 +449,7 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
   text-overflow:ellipsis;font-weight:500
 }
 
-/* ========== SEARCH RESULTS – Updated to match original app ========== */
+/* ========== SEARCH RESULTS – Fixed for both columns ========== */
 .filter-row {
   display: flex;
   gap: 10px;
@@ -456,6 +457,7 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
   padding-bottom: 4px;
   overflow-x: auto;
   scrollbar-width: none;
+  width: 100%;
 }
 .filter-row::-webkit-scrollbar { display: none; }
 .filter-btn {
@@ -472,6 +474,7 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
   white-space: nowrap;
   cursor: pointer;
   min-width: 80px;
+  flex-shrink: 0;
 }
 .filter-btn svg {
   width: 14px;
@@ -481,15 +484,18 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 
 .search-grid{
   display:grid;
-  grid-template-columns:1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr)); /* YEH LINE FIX KAREGI DONO COLUMNS KO */
   gap:16px 12px;
   padding-bottom: 20px;
+  width: 100%;
 }
 .s-card{
   cursor:pointer;
   position:relative;
   display: flex;
   flex-direction: column;
+  min-width: 0; /* IMPORTANT: Overflow rokne ke liye */
+  width: 100%;
 }
 .s-card-img{
   width:100%;
@@ -509,6 +515,7 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
   text-overflow:ellipsis;
   font-weight: 500;
   line-height:1.3;
+  width: 100%;
 }
 .s-card-badge {
   position: absolute;
@@ -528,8 +535,8 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .back-btn{background:var(--card);border:1px solid var(--border);color:var(--text);width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
 .back-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.5}
 .sub-title{font-size:16px;font-weight:600;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.ep-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:12px;padding:16px}
-.ep-card{background:var(--card);border-radius:10px;overflow:hidden;cursor:pointer;border:1px solid var(--border)}
+.ep-grid{display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:12px;padding:16px}
+.ep-card{background:var(--card);border-radius:10px;overflow:hidden;cursor:pointer;border:1px solid var(--border); min-width: 0;}
 .ep-card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
 .ep-info{padding:10px}
 .ep-name{font-size:12px;color:var(--text);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -1007,7 +1014,6 @@ function trendingCard(m){
 }
 
 function searchCard(m){
-  // Optional: Rent Badge check based on content type or specific flag
   const isRent = m.type === 'rent' || m.name.includes('Jigree'); 
   return `<div class="s-card" onclick="playContent('${esc(m.id)}','${esc(m.name)}','${m.type}','${esc(m.slug)}')">
     ${isRent ? `<div class="s-card-badge">Rent</div>` : ''}
@@ -1046,7 +1052,6 @@ async function doSearch(){
       return;
     }
     
-    // UI Updated: Added Filters bar exactly like the original app
     body.innerHTML = `
       <div class="results-header" style="margin-bottom:12px; font-size:15px; color:#aeaeb2;">${data.length} Results for '${q}'</div>
       
