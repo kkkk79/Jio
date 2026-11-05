@@ -448,35 +448,79 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
   text-overflow:ellipsis;font-weight:500
 }
 
-/* ========== SEARCH RESULTS – Perfect equal size (hand-drawn style) ========== */
+/* ========== SEARCH RESULTS – Updated to match original app ========== */
+.filter-row {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding-bottom: 4px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.filter-row::-webkit-scrollbar { display: none; }
+.filter-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: #2c2c2e;
+  border: 1px solid #3a3a3c;
+  border-radius: 6px;
+  padding: 8px 12px;
+  font-size: 13px;
+  color: #fff;
+  white-space: nowrap;
+  cursor: pointer;
+  min-width: 80px;
+}
+.filter-btn svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+}
+
 .search-grid{
   display:grid;
   grid-template-columns:1fr 1fr;
-  gap:12px;
+  gap:16px 12px;
+  padding-bottom: 20px;
 }
 .s-card{
   cursor:pointer;
   position:relative;
+  display: flex;
+  flex-direction: column;
 }
 .s-card-img{
   width:100%;
-  height:112px;                 /* fixed → sab cards bilkul same size */
+  aspect-ratio: 16 / 9; /* Landscape ratio same as screenshot */
   object-fit:cover;
-  border-radius:10px;
+  border-radius:6px;
   display:block;
   background:#1c1c1e;
 }
 .s-card-title{
-  font-size:12.5px;
+  font-size:13px;
   color:#f5f5f7;
-  margin-top:7px;
+  margin-top:8px;
   text-align:left;
   overflow:hidden;
   white-space:nowrap;
   text-overflow:ellipsis;
-  font-weight:500;
-  padding:0 1px;
+  font-weight: 500;
   line-height:1.3;
+}
+.s-card-badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: #facc15; /* Yellow badge */
+  color: #000;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 3px;
+  text-transform: capitalize;
 }
 
 /* ── EPISODES VIEW ── */
@@ -963,7 +1007,10 @@ function trendingCard(m){
 }
 
 function searchCard(m){
+  // Optional: Rent Badge check based on content type or specific flag
+  const isRent = m.type === 'rent' || m.name.includes('Jigree'); 
   return `<div class="s-card" onclick="playContent('${esc(m.id)}','${esc(m.name)}','${m.type}','${esc(m.slug)}')">
+    ${isRent ? `<div class="s-card-badge">Rent</div>` : ''}
     <img class="s-card-img" src="${m.image}" referrerpolicy="no-referrer" loading="lazy">
     <div class="s-card-title">${m.name}</div>
   </div>`;
@@ -995,12 +1042,22 @@ async function doSearch(){
   try{
     const data = await (await fetch('/api/search?q='+encodeURIComponent(q))).json();
     if(!data.length){
-      body.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>No results for “${q}”</p></div>`;
+      body.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>No results for ‘${q}’</p></div>`;
       return;
     }
-    body.innerHTML =
-      `<div class="results-header">${data.length} Results for ‘${q}’</div>
-       <div class="search-grid">${data.map(m => searchCard(m)).join('')}</div>`;
+    
+    // UI Updated: Added Filters bar exactly like the original app
+    body.innerHTML = `
+      <div class="results-header" style="margin-bottom:12px; font-size:15px; color:#aeaeb2;">${data.length} Results for '${q}'</div>
+      
+      <div class="filter-row">
+        <div class="filter-btn">All <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></div>
+        <div class="filter-btn" style="min-width:auto; padding:8px 10px;"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg></div>
+        <div class="filter-btn">অ All <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></div>
+      </div>
+
+      <div class="search-grid">${data.map(m => searchCard(m)).join('')}</div>
+    `;
   }catch(e){
     body.innerHTML = '<div class="empty-state"><p>Search failed. Try again.</p></div>';
   }
