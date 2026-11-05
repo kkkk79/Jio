@@ -1,7 +1,8 @@
 <?php
-// ==========================================
-// BACKEND LOGIC (PHP)
-// ==========================================
+// Error reporting for debugging (Remove this on live server)
+error_reporting(E_ALL);
+ini_set('display_errors', 1);
+
 session_start();
 
 // Initial setup if session not exists
@@ -62,8 +63,9 @@ function makeRequest($url, $method = 'GET', $headers = [], $payload = null) {
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
-    curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 20);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false); // Fix for localhost SSL issues
     
     if ($method === 'POST') {
         curl_setopt($ch, CURLOPT_POST, true);
@@ -74,7 +76,12 @@ function makeRequest($url, $method = 'GET', $headers = [], $payload = null) {
     
     $response = curl_exec($ch);
     $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $curlError = curl_error($ch);
     curl_close($ch);
+    
+    if ($response === false) {
+        return ['code' => 500, 'body' => ['error' => 'cURL Error: ' . $curlError], 'raw' => ''];
+    }
     
     return ['code' => $httpCode, 'body' => json_decode($response, true), 'raw' => $response];
 }
@@ -84,7 +91,6 @@ function refresh_chaupal_session() {
     global $HEADERS_CHAUPAL;
     $url = URL_TOKEN . "?tenant_code=chaupal&box_id=70c8d518-4f65-a369-0645-a2117728e559&product=chaupal&device_id=61&display_lang_code=ENG&device_sub_type=Chrome,148.0.0.0,Linux&timezone=Asia/Calcutta";
     
-    // Remove old session-id if exists
     $req_headers = array_filter($HEADERS_CHAUPAL, function($h) {
         return strpos($h, 'session-id:') !== 0;
     });
@@ -117,6 +123,11 @@ function get_chaupal_data($url, $params = []) {
             $res = makeRequest($full_url, 'GET', $HEADERS_CHAUPAL);
         }
     }
+    
+    if ($res['code'] !== 200) {
+        return ['error' => 'Chaupal API failed with code ' . $res['code']];
+    }
+    
     return $res['body'];
 }
 
@@ -141,6 +152,8 @@ function get_slug($path) {
 // Data Fetchers
 function fetch_home_movies() {
     $data = get_chaupal_data(URL_HOME, ["path" => "home", "count" => 24]);
+    if (isset($data['error'])) return ["error" => $data['error']];
+    
     $panes = $data['response']['data'] ?? [];
     $all_movies = [];
     $seen_ids = [];
@@ -169,6 +182,8 @@ function fetch_home_movies() {
         }
     }
     
+    if (empty($all_movies)) return ["error" => "No movies found in banner sections"];
+    
     $top10 = array_slice($all_movies, 0, 10);
     $categories = [];
     $rest = array_slice($all_movies, 10);
@@ -180,7 +195,6 @@ function fetch_home_movies() {
         }
     }
     
-    // Filter categories with >= 3 items
     $categories = array_filter($categories, function($v) { return count($v) >= 3; });
     
     return ["top10" => $top10, "categories" => $categories];
@@ -189,6 +203,9 @@ function fetch_home_movies() {
 function fetch_search_movies($query) {
     $params = ["query" => $query, "page_size" => 24, "bucket" => "all", "sort_criteria" => "releaseDate:desc"];
     $data = get_chaupal_data(URL_CHAUPAL_SEARCH, $params);
+    
+    if (isset($data['error'])) return ["error" => $data['error']];
+    
     $results = $data['response']['searchResults']['data'] ?? [];
     $formatted = [];
     
@@ -210,6 +227,9 @@ function fetch_search_movies($query) {
 function fetch_episodes($slug) {
     $params = ["path" => "tvshow/{$slug}", "count" => 24];
     $data = get_chaupal_data(URL_PAGE_CONTENT, $params);
+    
+    if (isset($data['error'])) return ["error" => $data['error']];
+    
     $panes = $data['response']['data'] ?? [];
     $episodes = [];
     
@@ -303,7 +323,9 @@ if ($api) {
             $_SESSION['udid'] = $device_id;
             echo json_encode(["success" => true, "message" => "OTP Sent"]);
         } else {
-            echo json_encode(["error" => "Failed to send OTP. Code: " . $res['code']]);
+            // Showing exact error to debug
+            $errMsg = $res['body']['message'] ?? 'Failed to send OTP.';
+            echo json_encode(["error" => "API Error ($res[code]): $errMsg"]);
         }
         exit;
     }
@@ -342,7 +364,9 @@ if ($api) {
             $_SESSION['logged_in'] = true;
             echo json_encode(["success" => true, "message" => "Logged in successfully"]);
         } else {
-            echo json_encode(["error" => "Invalid OTP or login failed"]);
+            // Showing exact error to debug
+            $errMsg = $res['body']['message'] ?? $res['body']['error'] ?? 'Invalid OTP or login failed';
+            echo json_encode(["error" => "Verify Failed: $errMsg"]);
         }
         exit;
     }
@@ -694,6 +718,7 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;color:var(--muted)}
 .empty-state svg{width:48px;height:48px;stroke:var(--dim);fill:none;stroke-width:1.5;margin-bottom:14px}
 .empty-state p{font-size:14px;line-height:1.6}
+.error-text{color:#f87171; text-align:center; padding:20px; font-size:14px;}
 
 /* ── TOAST ── */
 .toast{position:fixed;bottom:calc(var(--nav-h)+12px);left:50%;transform:translateX(-50%) translateY(20px);background:#1e1e1e;border:1px solid var(--border);color:var(--text);font-size:13px;padding:9px 16px;border-radius:8px;white-space:nowrap;opacity:0;transition:all .25s;z-index:9998;pointer-events:none}
@@ -952,7 +977,7 @@ async function sendOTP(){
       document.getElementById('login-step1').style.display = 'none';
       document.getElementById('login-step2').style.display = 'block';
       document.getElementById('otp-num').textContent = ph;
-    } else setLoginMsg(r.error);
+    } else setLoginMsg(r.error); // Display actual error
   }catch(e){ setLoginMsg('Network error'); }
   btn.disabled = false; btn.textContent = 'Send OTP';
 }
@@ -965,7 +990,7 @@ async function verifyOTP(){
   try{
     const r = await (await fetch('?api=login/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph,otp:otp})})).json();
     if(r.success){ isLoggedIn = true; checkAuth(); showToast('Logged in!'); }
-    else setLoginMsg(r.error);
+    else setLoginMsg(r.error); // Display actual error
   }catch(e){ setLoginMsg('Network error'); }
   btn.disabled = false; btn.textContent = 'Verify & Login';
 }
@@ -987,7 +1012,15 @@ function setLoginMsg(m,ok=false){
 /* ══ HOME ══ */
 async function loadHome(){
   try{
-    homeData = await (await fetch('?api=home')).json();
+    const res = await fetch('?api=home');
+    homeData = await res.json();
+    
+    // Check for API error
+    if(homeData.error) {
+      document.getElementById('home-sections').innerHTML = `<div class="error-text">Error: ${homeData.error}</div>`;
+      return;
+    }
+
     renderHero();
     renderSections();
     renderTrending();
@@ -1094,7 +1127,14 @@ async function doSearch(){
   const body = document.getElementById('search-body');
   body.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>Searching…</p></div>`;
   try{
-    const data = await (await fetch('?api=search&q='+encodeURIComponent(q))).json();
+    const res = await fetch('?api=search&q='+encodeURIComponent(q));
+    const data = await res.json();
+    
+    if(data.error) {
+       body.innerHTML = `<div class="error-text">Error: ${data.error}</div>`;
+       return;
+    }
+
     if(!data.length){
       body.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>No results for ‘${q}’</p></div>`;
       return;
@@ -1120,7 +1160,10 @@ async function playContent(id, name, type, slug){
     grid.innerHTML = `<div style="grid-column:span 2;padding:40px 0;text-align:center;color:var(--muted);font-size:13px">Loading episodes…</div>`;
     try{
       const eps = await (await fetch(`?api=episodes&slug=${slug}`)).json();
-      if(!eps.length||eps.error){ grid.innerHTML=`<div style="grid-column:span 2;padding:40px 0;text-align:center;color:#f87171;font-size:13px">No episodes found.</div>`; return; }
+      
+      if(eps.error) { grid.innerHTML = `<div class="error-text" style="grid-column:span 2">${eps.error}</div>`; return; }
+      
+      if(!eps.length){ grid.innerHTML=`<div style="grid-column:span 2;padding:40px 0;text-align:center;color:#f87171;font-size:13px">No episodes found.</div>`; return; }
       grid.innerHTML = eps.map(ep =>
         `<div class="ep-card" onclick="startPlayer('${ep.id}','${esc(ep.name)}','episode')">
           <img src="${ep.image}" referrerpolicy="no-referrer" loading="lazy">
