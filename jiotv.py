@@ -1,42 +1,19 @@
 from flask import Flask, jsonify, request
 import requests
 import secrets
-import json
-import os
 
 app = Flask(__name__)
 
 # ══════════════════════════════════════════════════════════════
-# GLOBAL SESSION VARIABLES & FILE SETUP
+# GLOBAL SESSION VARIABLES (In-memory storage)
 # ══════════════════════════════════════════════════════════════
-SESSION_FILE = "Chaupal.json"
 SESSION = {
-    "hz": "",           
-    "ks": "",           
-    "user_id": "",      
-    "udid": "",         
+    "hz": "",           # Authorization Token
+    "ks": "",           # Kaltura Session
+    "user_id": "",      # Phone number / User ID
+    "udid": "",         # Device ID
     "logged_in": False
 }
-
-def load_session():
-    if os.path.exists(SESSION_FILE):
-        try:
-            with open(SESSION_FILE, 'r') as f:
-                data = json.load(f)
-                SESSION.update(data)
-                print("[*] Loaded session from Chaupal.json")
-        except Exception as e:
-            print(f"[!] Error loading session file: {e}")
-
-def save_session():
-    try:
-        with open(SESSION_FILE, 'w') as f:
-            json.dump(SESSION, f, indent=4)
-        print("[*] Session saved to Chaupal.json")
-    except Exception as e:
-        print(f"[!] Error saving session: {e}")
-
-load_session()
 
 # ══════════════════════════════════════════════════════════════
 # 1. WATCHO OTP LOGIN APIs
@@ -64,7 +41,7 @@ HEADERS_CHAUPAL = {
     "host": "chaupalapi.revlet.net",
     "accept": "application/json, text/plain, */*",
     "tenant-code": "chaupal",
-    "session-id": "712be9c9-3e3f-4241-8630-c825e89d4583",
+    "session-id": "1c808981-8772-472c-847d-64ab706633f5", # App Level ID (usually doesn't expire easily)
     "box-id": "70c8d518-4f65-a369-0645-a2117728e559",
     "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36",
     "origin": "https://www.chaupal.com",
@@ -81,6 +58,7 @@ URL_STREAM = "https://vzy-sso.dish.watcho.com/v1/stream"
 HEADERS_STREAM = {
     "host": "vzy-sso.dish.watcho.com",
     "accept": "application/json, text/plain, */*",
+    # Authorization ab dynamic hoga login ke baad
     "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36",
     "origin": "https://www.vzy.one",
     "x-requested-with": "mark.via.gp",
@@ -161,7 +139,7 @@ def fetch_search_movies(query):
         return []
 
 # ══════════════════════════════════════════════════════════════
-# ROUTES
+# ROUTES (Home, Search, Episodes)
 # ══════════════════════════════════════════════════════════════
 @app.route('/')
 def home(): return HTML_TEMPLATE
@@ -208,6 +186,9 @@ def api_episodes(slug):
     except Exception as e:
         return jsonify({"error": str(e)}), 500
 
+# ══════════════════════════════════════════════════════════════
+# LOGIN & STREAM API ROUTES
+# ══════════════════════════════════════════════════════════════
 @app.route('/api/login/status')
 def login_status():
     return jsonify({"logged_in": SESSION["logged_in"], "user_id": SESSION["user_id"]})
@@ -230,8 +211,7 @@ def send_otp():
     try:
         r = requests.post(GENERATE_URL, headers=HEADERS_WATCHO, json=payload, timeout=15)
         if r.status_code == 200:
-            SESSION["udid"] = device_id
-            save_session() 
+            SESSION["udid"] = device_id # Save temporarily for verify step
             return jsonify({"success": True, "message": "OTP Sent"})
         else:
             return jsonify({"error": f"Failed to send OTP. Code: {r.status_code}"}), 400
@@ -260,31 +240,18 @@ def verify_otp():
         
         if resp.get('hzStatus') == 200:
             inner = resp.get('data', {})
+            # Save tokens globally
             SESSION["hz"] = inner.get("hz", "")
             SESSION["ks"] = inner.get("result", {}).get("loginSession", {}).get("ks", "")
             SESSION["user_id"] = inner.get("result", {}).get("user", {}).get("username", phone)
             SESSION["logged_in"] = True
             
-            save_session() 
             return jsonify({"success": True, "message": "Logged in successfully"})
         else:
             return jsonify({"error": "Invalid OTP or login failed"}), 400
             
     except Exception as e:
         return jsonify({"error": str(e)}), 500
-
-@app.route('/api/logout', methods=['POST'])
-def logout_api():
-    SESSION["hz"] = ""
-    SESSION["ks"] = ""
-    SESSION["user_id"] = ""
-    SESSION["udid"] = ""
-    SESSION["logged_in"] = False
-    
-    if os.path.exists(SESSION_FILE):
-        os.remove(SESSION_FILE)
-        
-    return jsonify({"success": True})
 
 @app.route('/api/stream')
 def api_stream():
@@ -309,6 +276,7 @@ def api_stream():
         "refrenceId": "chaupal18"
     }
     
+    # VZY Stream API requires dynamic authorization header
     headers = HEADERS_STREAM.copy()
     headers["authorization"] = SESSION["hz"]
     
@@ -350,11 +318,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         * { margin: 0; padding: 0; box-sizing: border-box; font-family: 'Segoe UI', sans-serif; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
         body { background: #0f0f0f; color: #fff; padding-bottom: 70px; overflow-x: hidden; }
         .view { display: none; } .view.active { display: block; }
-        
-        /* ── FIXED APP TITLE ── */
-        .app-header { text-align: center; padding: 20px 10px 10px 10px; background: #0f0f0f; width: 100%; overflow: hidden; }
-        .app-header h1 { color: #FFD700; font-family: 'Impact', 'Arial Black', sans-serif; font-size: 6.5vw; font-weight: 900; letter-spacing: 1px; margin: 0; text-transform: uppercase; white-space: nowrap; display: inline-block; transform: scaleY(1.2); text-shadow: 0 0 10px rgba(255, 215, 0, 0.3); }
-
         .section-header { font-size: 18px; font-weight: bold; padding: 15px 15px 5px; }
         .carousel-container { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding: 10px 15px; gap: 15px; scrollbar-width: none; }
         .carousel-container::-webkit-scrollbar { display: none; }
@@ -371,38 +334,19 @@ HTML_TEMPLATE = """<!DOCTYPE html>
         .h-card { flex: 0 0 120px; scroll-snap-align: start; cursor: pointer; }
         .h-card img { width: 100%; height: 170px; object-fit: cover; border-radius: 6px; border: 1px solid #333; display: block; background: #222; pointer-events: none; }
         .h-card-title { font-size: 12px; margin-top: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
-        
-        /* SEARCH UI FIXES */
         .search-container { padding: 20px 15px; }
         .search-box { display: flex; gap: 10px; margin-bottom: 20px; }
-        .search-box input { 
-            flex: 1; padding: 12px 15px; border-radius: 8px; border: 1px solid #444; 
-            background: #222; color: #fff; outline: none; font-size: 15px; 
-            user-select: text; -webkit-user-select: text; 
-        }
-        /* Hide ugly browser autocomplete */
-        .search-box input::-webkit-calendar-picker-indicator { display: none !important; }
-        .search-box input:-webkit-autofill,
-        .search-box input:-webkit-autofill:hover, 
-        .search-box input:-webkit-autofill:focus, 
-        .search-box input:-webkit-autofill:active{
-            -webkit-box-shadow: 0 0 0 30px #222 inset !important;
-            -webkit-text-fill-color: white !important;
-        }
-
+        .search-box input { flex: 1; padding: 12px 15px; border-radius: 8px; border: 1px solid #444; background: #222; color: #fff; outline: none; font-size: 15px; user-select: text; -webkit-user-select: text; }
         .search-box button { padding: 12px 20px; border-radius: 8px; border: none; background: #e5c158; color: #000; font-weight: bold; font-size: 15px; cursor: pointer; }
-        .search-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; padding: 0 15px; }
+        .search-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
         .s-card { display: flex; flex-direction: column; background: #1a1a1a; border-radius: 8px; overflow: hidden; cursor: pointer; }
         .s-card-img-box { width: 100%; aspect-ratio: 2/3; position: relative; background: #222; }
         .s-card-img-box img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
         .s-card-title { font-size: 11px; padding: 6px; text-align: center; color: #ccc; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        
-        /* ── BOTTOM NAV (SVG Icons) ── */
-        .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; background: #1a1a1a; display: flex; justify-content: space-around; padding: 10px 0 15px 0; border-top: 1px solid #333; z-index: 100; }
-        .nav-item { display: flex; flex-direction: column; align-items: center; font-size: 11px; color: #888; cursor: pointer; gap: 4px; transition: 0.2s; }
+        .bottom-nav { position: fixed; bottom: 0; left: 0; width: 100%; background: #1a1a1a; display: flex; justify-content: space-around; padding: 12px 0; border-top: 1px solid #333; z-index: 100; }
+        .nav-item { display: flex; flex-direction: column; align-items: center; font-size: 12px; color: #888; cursor: pointer; }
         .nav-item.active { color: #e5c158; }
-        .nav-item svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-        
+        .nav-item span:first-child { font-size: 22px; margin-bottom: 3px; }
         #view-episodes { padding-bottom: 20px; }
         .episodes-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; padding: 15px; }
         .ep-card { background: #1a1a1a; border-radius: 8px; overflow: hidden; cursor: pointer; }
@@ -481,9 +425,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 <!-- HOME -->
 <div id="view-home" class="view active">
-    <div class="app-header">
-        <h1>CHAUPAL BY PHOENIX</h1>
-    </div>
     <div class="section-header">Top 10</div>
     <div class="carousel-container" id="carousel-top10"></div>
     <div id="genre-sections"></div>
@@ -493,15 +434,10 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 <div id="view-search" class="view">
     <div class="search-container">
         <div class="search-box">
-            <input type="text" id="search-input" placeholder="Search movies..." onkeydown="handleKey(event)" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+            <input type="text" id="search-input" placeholder="Search movies..." onkeydown="handleKey(event)">
             <button onclick="doSearch()">Search</button>
         </div>
-        
-        <!-- Container for Trending (shown when no search is active) -->
-        <div id="search-default-view" class="category-section"></div>
-        
-        <!-- Container for Actual Search Results -->
-        <div class="search-grid" id="search-results" style="display: none;"></div>
+        <div class="search-grid" id="search-results"></div>
     </div>
 </div>
 
@@ -516,12 +452,14 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 
 <!-- ACCOUNT / LOGIN -->
 <div id="view-account" class="view">
+    <!-- Logged In UI -->
     <div id="account-logged-in" style="display:none; padding: 30px 20px; text-align: center;">
         <h2 style="color:#e5c158; margin-bottom: 10px;">Welcome!</h2>
         <p style="color: #888; margin-bottom: 30px;">You are logged in as <span id="acc-user-id" style="color: #fff;"></span></p>
         <button class="login-btn" style="background: #d32f2f; color: #fff;" onclick="logout()">Logout</button>
     </div>
 
+    <!-- Login UI -->
     <div id="account-login-box" class="login-box">
         <h2>Login to Watcho</h2>
         <p>Enter your phone number to receive OTP</p>
@@ -542,20 +480,11 @@ HTML_TEMPLATE = """<!DOCTYPE html>
     </div>
 </div>
 
-<!-- BOTTOM NAV (SVG Icons) -->
+<!-- BOTTOM NAV -->
 <div class="bottom-nav" id="main-nav">
-    <div class="nav-item active" id="nav-home" onclick="switchTab('home')">
-        <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-        <span>Home</span>
-    </div>
-    <div class="nav-item" id="nav-search" onclick="switchTab('search')">
-        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"></circle><line x1="21" y1="21" x2="16.65" y2="16.65"></line></svg>
-        <span>Search</span>
-    </div>
-    <div class="nav-item" id="nav-account" onclick="switchTab('account')">
-        <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
-        <span>Account</span>
-    </div>
+    <div class="nav-item active" id="nav-home"    onclick="switchTab('home')">   <span>🏠</span><span>Home</span>   </div>
+    <div class="nav-item"        id="nav-search"  onclick="switchTab('search')"> <span>🔍</span><span>Search</span> </div>
+    <div class="nav-item"        id="nav-account" onclick="switchTab('account')"><span>👤</span><span>Account</span></div>
 </div>
 
 <!-- PLAYER -->
@@ -630,7 +559,6 @@ HTML_TEMPLATE = """<!DOCTYPE html>
 let gMpd = "", gLic = "", gContentId = "", gMovieName = "", gContentType = "movie";
 let shakaPlayer = null, hideTimer = null, ctrlVisible = true, isSeeking = false;
 let isLoggedIn = false;
-let cachedHomeData = null; // Save home data for trending section
 
 // Initialize Auth Status on Load
 async function checkLoginStatus() {
@@ -658,11 +586,6 @@ function switchTab(tab) {
     document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
     document.getElementById('view-' + tab).classList.add('active');
     document.getElementById('nav-'  + tab).classList.add('active');
-    
-    // If switching to search, show default if no search is active
-    if (tab === 'search' && document.getElementById('search-results').style.display === 'none') {
-        populateTrending();
-    }
 }
 
 function closeEpisodes() {
@@ -716,7 +639,7 @@ async function verifyOTP() {
         
         if(data.success) {
             isLoggedIn = true;
-            checkLoginStatus();
+            checkLoginStatus(); // Re-fetch user id for UI
         } else {
             msg.innerText = data.error;
             btn.innerText = "Verify & Login"; btn.disabled = false;
@@ -733,13 +656,8 @@ function resetLogin() {
     document.getElementById('otp-input').value = "";
 }
 
-async function logout() {
-    try {
-        await fetch('/api/logout', { method: 'POST' });
-        location.reload();
-    } catch(e) {
-        alert("Logout failed");
-    }
+function logout() {
+    location.reload(); // Simplest way to clear in-memory session
 }
 
 // ── MAIN LOAD ──
@@ -748,8 +666,6 @@ checkLoginStatus();
 async function loadHome() {
     try {
         const data = await (await fetch('/api/home')).json();
-        cachedHomeData = data; // Cache for trending
-        
         const c = document.getElementById('carousel-top10');
         c.innerHTML = '';
         data.top10.forEach(m => {
@@ -783,69 +699,21 @@ async function loadHome() {
             html += '</div></div>';
             g.innerHTML += html;
         }
-        
-        // Populate Search Tab with Trending
-        populateTrending();
-        
     } catch(e) { console.error('loadHome:', e); }
 }
 
-// Fill Search tab with random movies from cache
-function populateTrending() {
-    if (!cachedHomeData) return;
-    
-    const container = document.getElementById('search-default-view');
-    const allMovies = [...cachedHomeData.top10];
-    // Shuffle array
-    allMovies.sort(() => 0.5 - Math.random());
-    
-    let html = `<div class="category-title" style="padding-left:0; padding-top:10px;">Trending Now</div>
-                <div class="search-grid">`;
-    
-    allMovies.slice(0, 15).forEach(m => {
-        html += `
-        <div class="s-card" onclick="playMovie('${esc(m.id)}','${esc(m.name)}', '${m.type}', '${esc(m.slug)}')">
-            <div class="s-card-img-box"><img src="${m.image}" referrerpolicy="no-referrer" loading="lazy"></div>
-            <div class="s-card-title">${m.name}</div>
-        </div>`;
-    });
-    
-    html += `</div>`;
-    container.innerHTML = html;
-    container.style.display = 'block';
-    document.getElementById('search-results').style.display = 'none';
-}
-
-function handleKey(e) { 
-    if (e.key === 'Enter') { 
-        e.preventDefault(); 
-        doSearch(); 
-    } 
-    // If user clears input, show trending again
-    if(e.target.value === "") {
-        populateTrending();
-    }
-}
+function handleKey(e) { if (e.key === 'Enter') { e.preventDefault(); doSearch(); } }
 
 async function doSearch() {
     const q = document.getElementById('search-input').value.trim();
-    
-    if (!q) {
-        populateTrending();
-        return;
-    }
-    
-    // Hide trending, show results
-    document.getElementById('search-default-view').style.display = 'none';
+    if (!q) return;
     const box = document.getElementById('search-results');
-    box.style.display = 'grid';
-    box.innerHTML = '<p style="color:#666;grid-column:span 3; text-align:center; padding:20px;">Searching...</p>';
-    
+    box.innerHTML = '<p style="color:#666;grid-column:span 3">Searching...</p>';
     try {
         const data = await (await fetch('/api/search?q=' + encodeURIComponent(q))).json();
         box.innerHTML = '';
         if (!data.length) {
-            box.innerHTML = '<p style="color:#666;grid-column:span 3;text-align:center; padding:20px;">No results found.</p>';
+            box.innerHTML = '<p style="color:#666;grid-column:span 3;text-align:center">No results.</p>';
             return;
         }
         data.forEach(m => {
@@ -922,6 +790,7 @@ async function startPlayer(contentId, movieName, type) {
         if (data.error) { 
             showError(data.error); 
             if(data.error.includes("Not logged in") || data.error.includes("Unauthorized")) {
+                // Force logout UI
                 isLoggedIn = false;
                 updateAuthUI();
             }
@@ -989,6 +858,7 @@ async function initShaka() {
     }
 }
 
+// ... (Rest of the player controls, seek logic, fullscreen, etc. remain identical) ...
 function toggleZoomLandscape() {
     const wrap = document.getElementById('view-player');
     const btn = document.getElementById('zoom-btn');
