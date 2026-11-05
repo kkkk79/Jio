@@ -57,7 +57,7 @@ function makeRequest($url, $method = 'GET', $headers = [], $payload = null) {
     $ch = curl_init();
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-    curl_setopt($ch, CURLOPT_ENCODING, ""); // IMPORTANT: Decodes gzip automatically
+    curl_setopt($ch, CURLOPT_ENCODING, ""); 
     curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
     curl_setopt($ch, CURLOPT_TIMEOUT, 20);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
@@ -312,7 +312,7 @@ if ($api) {
             $_SESSION['udid'] = $device_id;
             echo json_encode(["success" => true, "message" => "OTP Sent"]);
         } else {
-            echo json_encode(["error" => "Failed to send OTP. Code: " . $res['code'] . " | " . json_encode($res['body'])]);
+            echo json_encode(["error" => "Failed to send OTP. Code: " . $res['code']]);
         }
         exit;
     }
@@ -345,7 +345,7 @@ if ($api) {
             $_SESSION['logged_in'] = true;
             echo json_encode(["success" => true, "message" => "Logged in successfully"]);
         } else {
-            echo json_encode(["error" => "Verify Failed: " . json_encode($res['body'])]);
+            echo json_encode(["error" => "Invalid OTP or login failed"]);
         }
         exit;
     }
@@ -380,7 +380,7 @@ if ($api) {
         $res = makeRequest($url, 'GET', $req_headers);
         
         if ($res['code'] == 401) {
-            echo json_encode(["error" => "Token Expired / Unauthorized. Please logout and login again."]);
+            echo json_encode(["error" => "Token Expired. Please logout and login again."]);
             exit;
         }
         
@@ -416,6 +416,7 @@ if ($api) {
 <title>Chaupal</title>
 <script src="https://ajax.googleapis.com/ajax/libs/shaka-player/4.7.11/shaka-player.compiled.js"></script>
 <style>
+/* CSS SAME AS BEFORE */
 :root{
   --bg:#0a0a0a;--surface:#111;--card:#181818;--border:#222;
   --gold:#d4a843;--gold2:#b8902e;--text:#f0f0f0;--muted:#888;--dim:#444;
@@ -424,10 +425,8 @@ if ($api) {
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow-x:hidden;min-height:100%;-webkit-font-smoothing:antialiased}
 body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
-
 .view{display:none;min-height:calc(100vh - var(--nav-h))}
 .view.active{display:block}
-
 .page-header{padding:16px 16px 8px;display:flex;align-items:center;justify-content:space-between}
 .app-brand{display:flex;flex-direction:column;line-height:1}
 .app-brand .brand-main{font-size:28px;font-weight:900;letter-spacing:2px;text-transform:uppercase;font-family:Impact,'Arial Black',sans-serif;color:var(--gold);text-shadow:0 0 20px rgba(212,168,67,.3)}
@@ -435,7 +434,6 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .user-pill{display:flex;align-items:center;gap:6px;background:var(--card);border:1px solid var(--border);border-radius:20px;padding:5px 10px 5px 5px;font-size:12px;color:var(--muted);cursor:pointer}
 .user-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
 .user-pill .dot.on{background:#4ade80}
-
 .hero-wrap{padding:0 16px 16px;position:relative}
 .hero-card{position:relative;border-radius:14px;overflow:hidden;cursor:pointer;background:var(--card);border:2px solid var(--gold);}
 .hero-card img{width:100%;height:440px;object-fit:cover;object-position:top center;display:block;}
@@ -448,21 +446,17 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .btn-play{display:flex;align-items:center;gap:7px;background:rgba(255,255,255,.95);color:#000;border:none;border-radius:8px;padding:11px 22px;font-size:15px;font-weight:700;cursor:pointer;flex:1;justify-content:center}
 .btn-play svg{width:14px;height:14px;fill:#000}
 .btn-info{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:11px 16px;font-size:14px;cursor:pointer;backdrop-filter:blur(4px)}
-
 .hero-dots{display:flex;justify-content:center;gap:5px;margin-top:10px}
 .hero-dot{width:6px;height:6px;border-radius:3px;background:var(--dim);transition:all .2s}
 .hero-dot.active{width:18px;background:var(--gold)}
-
 .section{margin-bottom:24px}
 .section-label{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;padding:0 16px 10px}
 .row-scroll{display:flex;overflow-x:auto;gap:12px;padding:0 16px;scrollbar-width:none}
 .row-scroll::-webkit-scrollbar{display:none}
-
 .poster{flex:0 0 110px;cursor:pointer;position:relative}
 .poster img{width:110px;height:160px;object-fit:cover;border-radius:8px;display:block;background:var(--card)}
 .poster-title{font-size:11px;color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .poster-badge{position:absolute;top:5px;left:5px;background:var(--gold);color:#000;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px}
-
 .search-wrap{padding:16px 16px 8px;width:100%;overflow:hidden;}
 .search-bar{display:flex;align-items:center;gap:10px;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:12px;padding:0 14px;margin-bottom:16px;}
 .search-bar:focus-within{border-color:#3a3a3c}
@@ -471,18 +465,15 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .search-bar input::placeholder{color:#636366}
 .search-clear{background:none;border:none;color:#8e8e93;font-size:20px;cursor:pointer;padding:0 4px;line-height:1;display:none}
 .search-clear.show{display:block}
-
 .results-header{font-size:15px;color:#aeaeb2;margin-bottom:14px;padding:0 2px}
 .content-grid{display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:14px;width: 100%;}
 .g-card{cursor:pointer;position:relative; min-width: 0;}
 .g-card-img{width:100%;height:220px;object-fit:cover;border-radius:10px;display:block;background:#1c1c1e}
 .g-card-title{font-size:13px;color:#f5f5f7;margin-top:8px;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}
-
 .search-grid{display:grid;grid-template-columns: repeat(2, minmax(0, 1fr));gap:16px 12px;padding-bottom: 20px;width: 100%;}
 .s-card{cursor:pointer;position:relative;display: flex;flex-direction: column;min-width: 0;width: 100%;}
 .s-card-img{width:100%;aspect-ratio: 16 / 9;object-fit:cover;border-radius:6px;display:block;background:#1c1c1e;}
 .s-card-title{font-size:13px;color:#f5f5f7;margin-top:8px;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight: 500;line-height:1.3;width: 100%;}
-
 .sub-header{display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg);z-index:10}
 .back-btn{background:var(--card);border:1px solid var(--border);color:var(--text);width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
 .back-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.5}
@@ -492,7 +483,6 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .ep-card img{width:100%;aspect-ratio:16/9;object-fit:cover;display:block}
 .ep-info{padding:10px}
 .ep-name{font-size:12px;color:var(--text);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-
 .account-wrap{padding:20px 16px}
 .acct-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px}
 .acct-card h3{font-size:14px;font-weight:600;margin-bottom:4px}
@@ -504,7 +494,6 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .acct-meta span{font-size:12px;color:var(--muted)}
 .status-pill{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#4ade80;background:rgba(74,222,128,.1);border:1px solid rgba(74,222,128,.2);border-radius:20px;padding:3px 8px;margin-top:4px}
 .status-pill::before{content:'';width:6px;height:6px;border-radius:50%;background:#4ade80}
-
 .form-group{margin-bottom:14px}
 .form-group label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.5px}
 .form-input{width:100%;background:var(--card);border:1px solid var(--border);border-radius:8px;padding:12px 14px;color:var(--text);font-size:15px;outline:none;transition:border-color .2s;-webkit-appearance:none}
@@ -516,12 +505,10 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .btn-danger{width:100%;background:transparent;color:#f87171;border:1px solid rgba(248,113,113,.3);border-radius:8px;padding:12px;font-size:14px;cursor:pointer;margin-top:10px}
 .form-msg{font-size:13px;color:#f87171;margin-top:10px;text-align:center;min-height:18px; word-break: break-all;}
 .form-msg.ok{color:#4ade80}
-
 .bottom-nav{position:fixed;bottom:0;left:0;right:0;background:rgba(10,10,10,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--border);display:flex;justify-content:space-around;align-items:center;height:var(--nav-h);padding-bottom:env(safe-area-inset-bottom);z-index:100}
 .nav-btn{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--dim);cursor:pointer;padding:0 16px;transition:color .15s;user-select:none}
 .nav-btn.active{color:var(--gold)}
 .nav-btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-
 #player-view{position:fixed;inset:0;background:#000;z-index:9999;display:none;flex-direction:column}
 #player-view.open{display:flex}
 .pl-topbar{position:absolute;top:0;left:0;right:0;z-index:20;padding:calc(env(safe-area-inset-top,0px)+12px) 14px 16px;background:linear-gradient(to bottom,rgba(0,0,0,.85),transparent);display:flex;align-items:center;gap:10px;transition:opacity .3s}
@@ -569,7 +556,6 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 .q-item.on{color:var(--gold);font-weight:700}
 .q-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);opacity:0}
 .q-item.on .q-dot{opacity:1}
-
 .modal-overlay{display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.85);align-items:flex-end;justify-content:center;padding:16px}
 .modal-overlay.show{display:flex}
 .modal-sheet{background:#161616;border-radius:16px 16px 12px 12px;width:100%;max-width:480px;padding:0 0 calc(env(safe-area-inset-bottom)+16px)}
@@ -584,22 +570,20 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 .copy-row input{flex:1;padding:9px 11px;border-radius:7px;border:1px solid var(--border);background:#0a0a0a;color:#3ef;font-size:11px;font-family:monospace;outline:none;user-select:text;-webkit-user-select:text}
 .copy-row button{background:var(--gold);color:#000;border:none;border-radius:7px;padding:0 14px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
 .copy-row button.copied{background:#4ade80;color:#000}
-
 .skeleton{background:var(--card);border-radius:8px;overflow:hidden;position:relative}
 .skeleton::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.04),transparent);animation:shimmer 1.4s infinite}
 @keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
-
 .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;color:var(--muted)}
 .empty-state svg{width:48px;height:48px;stroke:var(--dim);fill:none;stroke-width:1.5;margin-bottom:14px}
 .empty-state p{font-size:14px;line-height:1.6}
 .error-text{color:#f87171; text-align:center; padding:20px; font-size:14px;}
-
 .toast{position:fixed;bottom:calc(var(--nav-h)+12px);left:50%;transform:translateX(-50%) translateY(20px);background:#1e1e1e;border:1px solid var(--border);color:var(--text);font-size:13px;padding:9px 16px;border-radius:8px;white-space:nowrap;opacity:0;transition:all .25s;z-index:9998;pointer-events:none}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
 
+<!-- ALL HTML SAME AS BEFORE -->
 <div id="view-home" class="view active">
   <div class="page-header">
     <div class="app-brand"><span class="brand-main">CHAUPAL</span><span class="brand-sub">BY PHOENIX</span></div>
@@ -837,12 +821,7 @@ async function sendOTP(){
   try{
     const res = await fetch('?api=login/send-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph})});
     const text = await res.text();
-    let r;
-    try {
-        r = JSON.parse(text);
-    } catch(e) {
-        throw new Error("Server returned invalid JSON: " + text.substring(0, 50));
-    }
+    let r = JSON.parse(text);
     
     if(r.success){
       document.getElementById('login-step1').style.display = 'none';
@@ -851,7 +830,7 @@ async function sendOTP(){
     } else {
         setLoginMsg(r.error || 'Failed to send OTP');
     }
-  }catch(e){ setLoginMsg(e.message || 'Network error'); }
+  }catch(e){ setLoginMsg('Network Error: Server not returning valid JSON.'); }
   btn.disabled = false; btn.textContent = 'Send OTP';
 }
 
@@ -864,16 +843,11 @@ async function verifyOTP(){
   try{
     const res = await fetch('?api=login/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph,otp:otp})});
     const text = await res.text();
-    let r;
-    try {
-        r = JSON.parse(text);
-    } catch(e) {
-        throw new Error("Server returned invalid JSON: " + text.substring(0, 50));
-    }
+    let r = JSON.parse(text);
     
     if(r.success){ isLoggedIn = true; checkAuth(); showToast('Logged in!'); }
     else setLoginMsg(r.error || 'Login failed');
-  }catch(e){ setLoginMsg(e.message || 'Network error'); }
+  }catch(e){ setLoginMsg('Network Error: Invalid response from server.'); }
   btn.disabled = false; btn.textContent = 'Verify & Login';
 }
 
@@ -896,13 +870,7 @@ async function loadHome(){
   try{
     const res = await fetch('?api=home');
     const text = await res.text();
-    let data;
-    try {
-        data = JSON.parse(text);
-    } catch(e) {
-        document.getElementById('home-sections').innerHTML = `<div class="error-text">Invalid JSON: <br>${text}</div>`;
-        return;
-    }
+    let data = JSON.parse(text);
     
     if(data.error) {
       document.getElementById('home-sections').innerHTML = `<div class="error-text">API Error: ${data.error}</div>`;
@@ -910,7 +878,7 @@ async function loadHome(){
     }
     
     if(!data.top10 || data.top10.length === 0) {
-      document.getElementById('home-sections').innerHTML = `<div class="error-text">No content found. (API returned empty data)</div>`;
+      document.getElementById('home-sections').innerHTML = `<div class="error-text">No content found.</div>`;
       return;
     }
 
@@ -919,7 +887,7 @@ async function loadHome(){
     renderSections();
     renderTrending();
   }catch(e){ 
-    document.getElementById('home-sections').innerHTML = `<div class="error-text">Fetch Error: ${e.message}</div>`;
+    document.getElementById('home-sections').innerHTML = `<div class="error-text">Fetch Error: JSON invalid.</div>`;
   }
 }
 
@@ -1022,13 +990,7 @@ async function doSearch(){
   try{
     const res = await fetch('?api=search&q='+encodeURIComponent(q));
     const text = await res.text();
-    let data;
-    try {
-        data = JSON.parse(text);
-    } catch(e) {
-         body.innerHTML = `<div class="error-text">Invalid JSON: <br>${text}</div>`;
-         return;
-    }
+    let data = JSON.parse(text);
     
     if(data.error) {
        body.innerHTML = `<div class="error-text">Error: ${data.error}</div>`;
@@ -1045,7 +1007,7 @@ async function doSearch(){
       <div class="search-grid">${data.map(m => searchCard(m)).join('')}</div>
     `;
   }catch(e){
-    body.innerHTML = '<div class="empty-state"><p>Search failed. Try again.</p></div>';
+    body.innerHTML = '<div class="empty-state"><p>Search failed.</p></div>';
   }
 }
 
@@ -1106,6 +1068,12 @@ async function retryPlay(){ if(gContentId) await startPlayer(gContentId,gMovieNa
 async function initShaka(){
   const vid = document.getElementById('video-el');
   if(!shaka.Player.isBrowserSupported()){ showErr('Widevine not supported in this browser.'); return; }
+  
+  if(window.location.protocol === 'http:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+      showErr('DRM Error: Widevine requires HTTPS or Localhost. You are accessing via ' + window.location.hostname + '. Please use localhost or HTTPS.');
+      return;
+  }
+
   shakaPlayer = new shaka.Player(vid);
   shakaPlayer.configure({ drm:{ servers:{'com.widevine.alpha':gLic} }, streaming:{ bufferingGoal:30, rebufferingGoal:2, bufferBehind:30 } });
   shakaPlayer.addEventListener('error', e => showErr('Shaka '+e.detail.code+': '+e.detail.message));
@@ -1133,7 +1101,13 @@ async function initShaka(){
     setSpinner(false); showCtrls();
     await vid.play();
     setPlayIcon(true); buildQMenu(); schedHide();
-  }catch(err){ showErr('Load failed — code: '+(err.code||err.message)); }
+  }catch(err){ 
+      if(err.code == 6001) {
+          showErr('DRM Blocked: Browser needs Localhost or HTTPS. Change your URL from 192.168.x.x to localhost.');
+      } else {
+          showErr('Load failed — code: '+(err.code||err.message)); 
+      }
+  }
 }
 
 function togglePlay(){
