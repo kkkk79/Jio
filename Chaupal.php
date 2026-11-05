@@ -1,11 +1,10 @@
 <?php
-// Error reporting for debugging (Remove this on live server)
-error_reporting(E_ALL);
-ini_set('display_errors', 1);
-
+// Disable errors so they don't break JSON output
+error_reporting(0);
+ini_set('display_errors', 0);
+ob_start();
 session_start();
 
-// Initial setup if session not exists
 if (!isset($_SESSION['logged_in'])) {
     $_SESSION['logged_in'] = false;
     $_SESSION['hz'] = "";
@@ -14,7 +13,6 @@ if (!isset($_SESSION['logged_in'])) {
     $_SESSION['udid'] = "";
 }
 
-// Constants & URLs
 define('GENERATE_URL', 'https://sms-prod.dish.watcho.com/v1/generate-otp');
 define('VERIFY_URL', 'https://sms-prod.dish.watcho.com/v1/login');
 define('WATCHO_API_KEY', 'xHQ3Gdzbqp57D6Smu1a1fnJwEfo190H5oHTUHy43');
@@ -24,12 +22,10 @@ define('URL_PAGE_CONTENT', 'https://chaupalapi.revlet.net/service/api/v1/page/co
 define('URL_TOKEN', 'https://chaupalapi.revlet.net/service/api/v1/get/token');
 define('URL_STREAM', 'https://vzy-sso.dish.watcho.com/v1/stream');
 
-// Headers
 $HEADERS_WATCHO = [
     "Host: sms-prod.dish.watcho.com",
     "x-api-key: " . WATCHO_API_KEY,
     "Content-Type: application/json; charset=UTF-8",
-    "Accept-Encoding: gzip",
     "User-Agent: okhttp/4.12.0"
 ];
 
@@ -57,15 +53,16 @@ $HEADERS_STREAM = [
     "accept-language: en-IN,en-US;q=0.9,en;q=0.8"
 ];
 
-// Helper function for cURL requests
 function makeRequest($url, $method = 'GET', $headers = [], $payload = null) {
     $ch = curl_init();
     curl_setopt($ch, CURLOPT_URL, $url);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_ENCODING, ""); // IMPORTANT: Decodes gzip automatically
     curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
     curl_setopt($ch, CURLOPT_TIMEOUT, 20);
     curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false); // Fix for localhost SSL issues
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+    curl_setopt($ch, CURLOPT_IPRESOLVE, CURL_IPRESOLVE_V4);
     
     if ($method === 'POST') {
         curl_setopt($ch, CURLOPT_POST, true);
@@ -83,10 +80,14 @@ function makeRequest($url, $method = 'GET', $headers = [], $payload = null) {
         return ['code' => 500, 'body' => ['error' => 'cURL Error: ' . $curlError], 'raw' => ''];
     }
     
-    return ['code' => $httpCode, 'body' => json_decode($response, true), 'raw' => $response];
+    $decoded = json_decode($response, true);
+    if ($decoded === null) {
+        return ['code' => $httpCode, 'body' => ['error' => 'Invalid JSON: ' . substr(strip_tags($response), 0, 100)], 'raw' => $response];
+    }
+    
+    return ['code' => $httpCode, 'body' => $decoded, 'raw' => $response];
 }
 
-// Session Refresh for Chaupal
 function refresh_chaupal_session() {
     global $HEADERS_CHAUPAL;
     $url = URL_TOKEN . "?tenant_code=chaupal&box_id=70c8d518-4f65-a369-0645-a2117728e559&product=chaupal&device_id=61&display_lang_code=ENG&device_sub_type=Chrome,148.0.0.0,Linux&timezone=Asia/Calcutta";
@@ -104,7 +105,6 @@ function refresh_chaupal_session() {
     return false;
 }
 
-// Get Chaupal Data with auto retry
 function get_chaupal_data($url, $params = []) {
     global $HEADERS_CHAUPAL;
     
@@ -125,13 +125,12 @@ function get_chaupal_data($url, $params = []) {
     }
     
     if ($res['code'] !== 200) {
-        return ['error' => 'Chaupal API failed with code ' . $res['code']];
+        return ['error' => 'API failed with code ' . $res['code'] . '. ' . ($res['body']['error'] ?? '')];
     }
     
     return $res['body'];
 }
 
-// Utility functions
 function fix_image_url($img_url) {
     if (!$img_url) return "https://via.placeholder.com/300x450?text=No+Image";
     if (strpos($img_url, 'http') === 0) return $img_url;
@@ -149,7 +148,6 @@ function get_slug($path) {
     return end($parts);
 }
 
-// Data Fetchers
 function fetch_home_movies() {
     $data = get_chaupal_data(URL_HOME, ["path" => "home", "count" => 24]);
     if (isset($data['error'])) return ["error" => $data['error']];
@@ -182,7 +180,7 @@ function fetch_home_movies() {
         }
     }
     
-    if (empty($all_movies)) return ["error" => "No movies found in banner sections"];
+    if (empty($all_movies)) return ["error" => "API returned no content in banner-sections"];
     
     $top10 = array_slice($all_movies, 0, 10);
     $categories = [];
@@ -196,7 +194,6 @@ function fetch_home_movies() {
     }
     
     $categories = array_filter($categories, function($v) { return count($v) >= 3; });
-    
     return ["top10" => $top10, "categories" => $categories];
 }
 
@@ -268,31 +265,26 @@ function fetch_episodes($slug) {
     return $episodes;
 }
 
-// ==========================================
-// API ROUTER
-// ==========================================
 $api = $_GET['api'] ?? '';
 
 if ($api) {
+    ob_clean();
     header('Content-Type: application/json');
     
     if ($api === 'home') {
         echo json_encode(fetch_home_movies());
         exit;
     }
-    
     if ($api === 'search') {
         $q = $_GET['q'] ?? '';
         echo json_encode($q ? fetch_search_movies($q) : []);
         exit;
     }
-    
     if ($api === 'episodes') {
         $slug = $_GET['slug'] ?? '';
         echo json_encode(fetch_episodes($slug));
         exit;
     }
-    
     if ($api === 'login/status') {
         echo json_encode(["logged_in" => $_SESSION['logged_in'], "user_id" => $_SESSION['user_id']]);
         exit;
@@ -309,11 +301,8 @@ if ($api) {
         
         $device_id = "Android_" . bin2hex(random_bytes(16));
         $payload = [
-            "City" => "Ludhiana",
-            "DeviceID" => $device_id,
-            "Source" => "Android",
-            "countryCode" => 91,
-            "phoneNumber" => $phone
+            "City" => "Ludhiana", "DeviceID" => $device_id, "Source" => "Android",
+            "countryCode" => 91, "phoneNumber" => $phone
         ];
         
         global $HEADERS_WATCHO;
@@ -323,9 +312,7 @@ if ($api) {
             $_SESSION['udid'] = $device_id;
             echo json_encode(["success" => true, "message" => "OTP Sent"]);
         } else {
-            // Showing exact error to debug
-            $errMsg = $res['body']['message'] ?? 'Failed to send OTP.';
-            echo json_encode(["error" => "API Error ($res[code]): $errMsg"]);
+            echo json_encode(["error" => "Failed to send OTP. Code: " . $res['code'] . " | " . json_encode($res['body'])]);
         }
         exit;
     }
@@ -342,15 +329,9 @@ if ($api) {
         }
         
         $payload = [
-            "City" => "Ludhiana",
-            "Source" => "Android",
-            "apiVersion" => "11.2.0.1",
-            "ClientTag" => "KSPAND-1.0.3(100)",
-            "countryCode" => 91,
-            "otp" => $otp,
-            "partnerId" => "5093",
-            "phoneNumber" => $phone,
-            "udid" => $device_id
+            "City" => "Ludhiana", "Source" => "Android", "apiVersion" => "11.2.0.1",
+            "ClientTag" => "KSPAND-1.0.3(100)", "countryCode" => 91, "otp" => $otp,
+            "partnerId" => "5093", "phoneNumber" => $phone, "udid" => $device_id
         ];
         
         global $HEADERS_WATCHO;
@@ -364,9 +345,7 @@ if ($api) {
             $_SESSION['logged_in'] = true;
             echo json_encode(["success" => true, "message" => "Logged in successfully"]);
         } else {
-            // Showing exact error to debug
-            $errMsg = $res['body']['message'] ?? $res['body']['error'] ?? 'Invalid OTP or login failed';
-            echo json_encode(["error" => "Verify Failed: $errMsg"]);
+            echo json_encode(["error" => "Verify Failed: " . json_encode($res['body'])]);
         }
         exit;
     }
@@ -385,20 +364,12 @@ if ($api) {
         
         $content_id = $_GET['id'] ?? '';
         $content_type = $_GET['type'] ?? 'movie';
-        
         $pid = (strpos($content_type, 'episode') !== false || strpos($content_type, 'tvshow') !== false) ? "episode_{$content_id}" : "movie_{$content_id}";
         
         $params = [
-            "userId" => $_SESSION['user_id'],
-            "pid" => $pid,
-            "contentPartner" => "chaupal",
-            "scheme" => "widevine",
-            "deviceType" => "web",
-            "deviceId" => "123445",
-            "isDrm" => "true",
-            "entitlementId" => "",
-            "isLinear" => "false",
-            "refrenceId" => "chaupal18"
+            "userId" => $_SESSION['user_id'], "pid" => $pid, "contentPartner" => "chaupal",
+            "scheme" => "widevine", "deviceType" => "web", "deviceId" => "123445",
+            "isDrm" => "true", "entitlementId" => "", "isLinear" => "false", "refrenceId" => "chaupal18"
         ];
         
         global $HEADERS_STREAM;
@@ -422,12 +393,8 @@ if ($api) {
                 $base_mpd = explode('?', $raw_mpd)[0];
                 $parts = explode('/', $base_mpd);
                 $filename = end($parts);
-                
-                if (strpos($filename, 'master') !== false) {
-                    $parts[count($parts)-1] = 'master.mpd';
-                } elseif (strpos($filename, 'manifest') !== false) {
-                    $parts[count($parts)-1] = 'manifest.mpd';
-                }
+                if (strpos($filename, 'master') !== false) $parts[count($parts)-1] = 'master.mpd';
+                elseif (strpos($filename, 'manifest') !== false) $parts[count($parts)-1] = 'manifest.mpd';
                 $clean_mpd = implode('/', $parts);
             }
             echo json_encode(["license_url" => $license_key, "mpd_url" => $clean_mpd]);
@@ -440,10 +407,6 @@ if ($api) {
     echo json_encode(["error" => "Invalid API endpoint"]);
     exit;
 }
-
-// ==========================================
-// FRONTEND LOGIC (HTML/CSS/JS)
-// ==========================================
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -462,11 +425,9 @@ if ($api) {
 html,body{background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;overflow-x:hidden;min-height:100%;-webkit-font-smoothing:antialiased}
 body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 
-/* ── VIEWS ── */
 .view{display:none;min-height:calc(100vh - var(--nav-h))}
 .view.active{display:block}
 
-/* ── PAGE HEADER ── */
 .page-header{padding:16px 16px 8px;display:flex;align-items:center;justify-content:space-between}
 .app-brand{display:flex;flex-direction:column;line-height:1}
 .app-brand .brand-main{font-size:28px;font-weight:900;letter-spacing:2px;text-transform:uppercase;font-family:Impact,'Arial Black',sans-serif;color:var(--gold);text-shadow:0 0 20px rgba(212,168,67,.3)}
@@ -475,20 +436,9 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .user-pill .dot{width:8px;height:8px;border-radius:50%;background:var(--dim)}
 .user-pill .dot.on{background:#4ade80}
 
-/* ── FEATURED HERO ── */
 .hero-wrap{padding:0 16px 16px;position:relative}
-.hero-card{
-  position:relative;border-radius:14px;overflow:hidden;
-  cursor:pointer;background:var(--card);
-  border:2px solid var(--gold);
-}
-.hero-card img{
-  width:100%;
-  height:440px;
-  object-fit:cover;
-  object-position:top center;
-  display:block;
-}
+.hero-card{position:relative;border-radius:14px;overflow:hidden;cursor:pointer;background:var(--card);border:2px solid var(--gold);}
+.hero-card img{width:100%;height:440px;object-fit:cover;object-position:top center;display:block;}
 .hero-grad{position:absolute;inset:0;background:linear-gradient(to top,rgba(0,0,0,.92) 0%,rgba(0,0,0,.25) 45%,transparent 100%)}
 .hero-info{position:absolute;bottom:0;left:0;right:0;padding:20px 16px}
 .hero-genres{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
@@ -499,110 +449,40 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .btn-play svg{width:14px;height:14px;fill:#000}
 .btn-info{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.3);border-radius:8px;padding:11px 16px;font-size:14px;cursor:pointer;backdrop-filter:blur(4px)}
 
-/* ── HERO DOTS ── */
 .hero-dots{display:flex;justify-content:center;gap:5px;margin-top:10px}
 .hero-dot{width:6px;height:6px;border-radius:3px;background:var(--dim);transition:all .2s}
 .hero-dot.active{width:18px;background:var(--gold)}
 
-/* ── SECTION ── */
 .section{margin-bottom:24px}
 .section-label{font-size:13px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;padding:0 16px 10px}
 .row-scroll{display:flex;overflow-x:auto;gap:12px;padding:0 16px;scrollbar-width:none}
 .row-scroll::-webkit-scrollbar{display:none}
 
-/* ── POSTER CARD ── */
 .poster{flex:0 0 110px;cursor:pointer;position:relative}
 .poster img{width:110px;height:160px;object-fit:cover;border-radius:8px;display:block;background:var(--card)}
 .poster-title{font-size:11px;color:var(--muted);margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center}
 .poster-badge{position:absolute;top:5px;left:5px;background:var(--gold);color:#000;font-size:9px;font-weight:700;padding:2px 5px;border-radius:4px}
 
-/* ── SEARCH ── */
 .search-wrap{padding:16px 16px 8px;width:100%;overflow:hidden;}
-.search-bar{
-  display:flex;align-items:center;gap:10px;
-  background:#1c1c1e;border:1px solid #2c2c2e;
-  border-radius:12px;padding:0 14px;margin-bottom:16px;
-}
+.search-bar{display:flex;align-items:center;gap:10px;background:#1c1c1e;border:1px solid #2c2c2e;border-radius:12px;padding:0 14px;margin-bottom:16px;}
 .search-bar:focus-within{border-color:#3a3a3c}
 .search-bar svg{width:18px;height:18px;fill:none;stroke:#8e8e93;stroke-width:2;flex-shrink:0}
-.search-bar input{
-  flex:1;background:none;border:none;color:#f5f5f7;
-  font-size:16px;padding:13px 0;outline:none; width: 100%;
-}
+.search-bar input{flex:1;background:none;border:none;color:#f5f5f7;font-size:16px;padding:13px 0;outline:none; width: 100%;}
 .search-bar input::placeholder{color:#636366}
-.search-clear{
-  background:none;border:none;color:#8e8e93;
-  font-size:20px;cursor:pointer;padding:0 4px;
-  line-height:1;display:none
-}
+.search-clear{background:none;border:none;color:#8e8e93;font-size:20px;cursor:pointer;padding:0 4px;line-height:1;display:none}
 .search-clear.show{display:block}
 
-.results-header{
-  font-size:15px;color:#aeaeb2;
-  margin-bottom:14px;padding:0 2px
-}
-
-/* Trending – portrait */
-.content-grid{
-  display:grid;
-  grid-template-columns:repeat(2, minmax(0, 1fr));
-  gap:14px;
-  width: 100%;
-}
+.results-header{font-size:15px;color:#aeaeb2;margin-bottom:14px;padding:0 2px}
+.content-grid{display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:14px;width: 100%;}
 .g-card{cursor:pointer;position:relative; min-width: 0;}
-.g-card-img{
-  width:100%;
-  height:220px;
-  object-fit:cover;
-  border-radius:10px;
-  display:block;
-  background:#1c1c1e
-}
-.g-card-title{
-  font-size:13px;color:#f5f5f7;
-  margin-top:8px;text-align:center;
-  overflow:hidden;white-space:nowrap;
-  text-overflow:ellipsis;font-weight:500
-}
+.g-card-img{width:100%;height:220px;object-fit:cover;border-radius:10px;display:block;background:#1c1c1e}
+.g-card-title{font-size:13px;color:#f5f5f7;margin-top:8px;text-align:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight:500}
 
-/* ========== SEARCH RESULTS ========== */
-.search-grid{
-  display:grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap:16px 12px;
-  padding-bottom: 20px;
-  width: 100%;
-}
-.s-card{
-  cursor:pointer;
-  position:relative;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  width: 100%;
-}
-.s-card-img{
-  width:100%;
-  aspect-ratio: 16 / 9;
-  object-fit:cover;
-  border-radius:6px;
-  display:block;
-  background:#1c1c1e;
-}
-.s-card-title{
-  font-size:13px;
-  color:#f5f5f7;
-  margin-top:8px;
-  text-align:left;
-  overflow:hidden;
-  white-space:nowrap;
-  text-overflow:ellipsis;
-  font-weight: 500;
-  line-height:1.3;
-  width: 100%;
-}
+.search-grid{display:grid;grid-template-columns: repeat(2, minmax(0, 1fr));gap:16px 12px;padding-bottom: 20px;width: 100%;}
+.s-card{cursor:pointer;position:relative;display: flex;flex-direction: column;min-width: 0;width: 100%;}
+.s-card-img{width:100%;aspect-ratio: 16 / 9;object-fit:cover;border-radius:6px;display:block;background:#1c1c1e;}
+.s-card-title{font-size:13px;color:#f5f5f7;margin-top:8px;text-align:left;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-weight: 500;line-height:1.3;width: 100%;}
 
-/* ── EPISODES VIEW ── */
 .sub-header{display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid var(--border);position:sticky;top:0;background:var(--bg);z-index:10}
 .back-btn{background:var(--card);border:1px solid var(--border);color:var(--text);width:34px;height:34px;border-radius:8px;display:flex;align-items:center;justify-content:center;cursor:pointer;flex-shrink:0}
 .back-btn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2.5}
@@ -613,7 +493,6 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .ep-info{padding:10px}
 .ep-name{font-size:12px;color:var(--text);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
-/* ── ACCOUNT ── */
 .account-wrap{padding:20px 16px}
 .acct-card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:20px;margin-bottom:16px}
 .acct-card h3{font-size:14px;font-weight:600;margin-bottom:4px}
@@ -635,16 +514,14 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
 .btn-primary:disabled{opacity:.4;cursor:not-allowed}
 .btn-secondary{width:100%;background:transparent;color:var(--muted);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:14px;cursor:pointer;margin-top:10px}
 .btn-danger{width:100%;background:transparent;color:#f87171;border:1px solid rgba(248,113,113,.3);border-radius:8px;padding:12px;font-size:14px;cursor:pointer;margin-top:10px}
-.form-msg{font-size:13px;color:#f87171;margin-top:10px;text-align:center;min-height:18px}
+.form-msg{font-size:13px;color:#f87171;margin-top:10px;text-align:center;min-height:18px; word-break: break-all;}
 .form-msg.ok{color:#4ade80}
 
-/* ── BOTTOM NAV ── */
 .bottom-nav{position:fixed;bottom:0;left:0;right:0;background:rgba(10,10,10,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-top:1px solid var(--border);display:flex;justify-content:space-around;align-items:center;height:var(--nav-h);padding-bottom:env(safe-area-inset-bottom);z-index:100}
 .nav-btn{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px;color:var(--dim);cursor:pointer;padding:0 16px;transition:color .15s;user-select:none}
 .nav-btn.active{color:var(--gold)}
 .nav-btn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 
-/* ── PLAYER ── */
 #player-view{position:fixed;inset:0;background:#000;z-index:9999;display:none;flex-direction:column}
 #player-view.open{display:flex}
 .pl-topbar{position:absolute;top:0;left:0;right:0;z-index:20;padding:calc(env(safe-area-inset-top,0px)+12px) 14px 16px;background:linear-gradient(to bottom,rgba(0,0,0,.85),transparent);display:flex;align-items:center;gap:10px;transition:opacity .3s}
@@ -693,7 +570,6 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 .q-dot{width:6px;height:6px;border-radius:50%;background:var(--gold);opacity:0}
 .q-item.on .q-dot{opacity:1}
 
-/* ── MODAL ── */
 .modal-overlay{display:none;position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.85);align-items:flex-end;justify-content:center;padding:16px}
 .modal-overlay.show{display:flex}
 .modal-sheet{background:#161616;border-radius:16px 16px 12px 12px;width:100%;max-width:480px;padding:0 0 calc(env(safe-area-inset-bottom)+16px)}
@@ -709,25 +585,21 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 .copy-row button{background:var(--gold);color:#000;border:none;border-radius:7px;padding:0 14px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
 .copy-row button.copied{background:#4ade80;color:#000}
 
-/* ── SKELETON / LOADING ── */
 .skeleton{background:var(--card);border-radius:8px;overflow:hidden;position:relative}
 .skeleton::after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,transparent,rgba(255,255,255,.04),transparent);animation:shimmer 1.4s infinite}
 @keyframes shimmer{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
 
-/* ── EMPTY / ERROR ── */
 .empty-state{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:60px 20px;text-align:center;color:var(--muted)}
 .empty-state svg{width:48px;height:48px;stroke:var(--dim);fill:none;stroke-width:1.5;margin-bottom:14px}
 .empty-state p{font-size:14px;line-height:1.6}
 .error-text{color:#f87171; text-align:center; padding:20px; font-size:14px;}
 
-/* ── TOAST ── */
 .toast{position:fixed;bottom:calc(var(--nav-h)+12px);left:50%;transform:translateX(-50%) translateY(20px);background:#1e1e1e;border:1px solid var(--border);color:var(--text);font-size:13px;padding:9px 16px;border-radius:8px;white-space:nowrap;opacity:0;transition:all .25s;z-index:9998;pointer-events:none}
 .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
 </style>
 </head>
 <body>
 
-<!-- ── HOME ── -->
 <div id="view-home" class="view active">
   <div class="page-header">
     <div class="app-brand"><span class="brand-main">CHAUPAL</span><span class="brand-sub">BY PHOENIX</span></div>
@@ -739,7 +611,7 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 
   <div class="hero-wrap">
     <div class="hero-card" id="hero-card">
-      <div class="skeleton" style="width:100%;height:220px"></div>
+      <div class="skeleton" style="width:100%;height:440px"></div>
     </div>
     <div class="hero-dots" id="hero-dots"></div>
   </div>
@@ -747,7 +619,6 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
   <div id="home-sections"></div>
 </div>
 
-<!-- ── SEARCH ── -->
 <div id="view-search" class="view">
   <div class="search-wrap">
     <div class="search-bar">
@@ -759,7 +630,6 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
   </div>
 </div>
 
-<!-- ── EPISODES ── -->
 <div id="view-episodes" class="view">
   <div class="sub-header">
     <button class="back-btn" onclick="closeEpisodes()">
@@ -770,11 +640,9 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
   <div class="ep-grid" id="ep-grid"></div>
 </div>
 
-<!-- ── ACCOUNT ── -->
 <div id="view-account" class="view">
   <div class="page-header"><h1>Account</h1></div>
   <div class="account-wrap">
-
     <div id="acct-logged-state" style="display:none">
       <div class="acct-logged">
         <div class="acct-avatar" id="acct-avatar">?</div>
@@ -811,11 +679,9 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 
       <div class="form-msg" id="login-msg"></div>
     </div>
-
   </div>
 </div>
 
-<!-- ── BOTTOM NAV ── -->
 <nav class="bottom-nav">
   <div class="nav-btn active" id="nav-home" onclick="switchTab('home')">
     <svg viewBox="0 0 24 24"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
@@ -831,7 +697,6 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
   </div>
 </nav>
 
-<!-- ── PLAYER ── -->
 <div id="player-view">
   <div class="pl-topbar" id="pl-topbar">
     <button class="pl-back" onclick="closePlayer()">
@@ -843,18 +708,15 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 
   <div class="pl-video-wrap" id="pl-video-wrap" onclick="tapToggle()">
     <video id="video-el" playsinline webkit-playsinline></video>
-
     <div class="pl-spinner-wrap" id="pl-spinner">
       <div class="spinner"></div>
       <div class="pl-spin-txt" id="pl-spin-txt">Fetching stream…</div>
     </div>
-
     <div class="pl-err-wrap" id="pl-err">
       <div class="pl-err-icon">⚠️</div>
       <div class="pl-err-msg" id="pl-err-msg">Unknown error.</div>
       <button class="pl-retry" onclick="retryPlay()">Retry</button>
     </div>
-
     <div id="q-menu"></div>
   </div>
 
@@ -887,7 +749,6 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
   </div>
 </div>
 
-<!-- ── STREAM MODAL ── -->
 <div class="modal-overlay" id="stream-modal">
   <div class="modal-sheet">
     <div class="modal-drag"></div>
@@ -917,7 +778,6 @@ input[type=range].vol-bar::-webkit-slider-thumb{-webkit-appearance:none;width:12
 <div class="toast" id="toast"></div>
 
 <script>
-/* ══ STATE ══ */
 let isLoggedIn = false;
 let homeData = null;
 let gContentId = '', gContentType = 'movie', gMovieName = '';
@@ -925,14 +785,12 @@ let gLic = '', gMpd = '';
 let shakaPlayer = null, hideTimer = null, ctrlVisible = true, isSeeking = false;
 let heroItems = [], heroIdx = 0, heroTimer = null;
 
-/* ══ TOAST ══ */
 function showToast(msg){
   const t = document.getElementById('toast');
   t.textContent = msg; t.classList.add('show');
   setTimeout(() => t.classList.remove('show'), 2200);
 }
 
-/* ══ TAB ══ */
 function switchTab(tab){
   document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
   document.querySelectorAll('.nav-btn').forEach(n => n.classList.remove('active'));
@@ -941,14 +799,20 @@ function switchTab(tab){
   if(tab === 'search' && !document.getElementById('search-body').children.length) renderTrending();
 }
 
-/* ══ AUTH UI ══ */
 async function checkAuth(){
   try{
-    const d = await (await fetch('?api=login/status')).json();
-    isLoggedIn = d.logged_in;
-    updateAuthUI(d.user_id);
+    const res = await fetch('?api=login/status');
+    const text = await res.text();
+    try {
+        const d = JSON.parse(text);
+        isLoggedIn = d.logged_in;
+        updateAuthUI(d.user_id);
+    } catch(e) {
+        console.error("Auth JSON Error:", text);
+    }
   }catch(e){}
 }
+
 function updateAuthUI(userId=''){
   const dot = document.getElementById('login-dot');
   const pill = document.getElementById('pill-text');
@@ -965,22 +829,32 @@ function updateAuthUI(userId=''){
   }
 }
 
-/* ══ OTP ══ */
 async function sendOTP(){
   const ph = document.getElementById('phone-in').value.trim();
   if(ph.length !== 10){ setLoginMsg('Enter a valid 10-digit number'); return; }
   const btn = document.getElementById('btn-otp');
   btn.disabled = true; btn.textContent = 'Sending…'; setLoginMsg('');
   try{
-    const r = await (await fetch('?api=login/send-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph})})).json();
+    const res = await fetch('?api=login/send-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph})});
+    const text = await res.text();
+    let r;
+    try {
+        r = JSON.parse(text);
+    } catch(e) {
+        throw new Error("Server returned invalid JSON: " + text.substring(0, 50));
+    }
+    
     if(r.success){
       document.getElementById('login-step1').style.display = 'none';
       document.getElementById('login-step2').style.display = 'block';
       document.getElementById('otp-num').textContent = ph;
-    } else setLoginMsg(r.error); // Display actual error
-  }catch(e){ setLoginMsg('Network error'); }
+    } else {
+        setLoginMsg(r.error || 'Failed to send OTP');
+    }
+  }catch(e){ setLoginMsg(e.message || 'Network error'); }
   btn.disabled = false; btn.textContent = 'Send OTP';
 }
+
 async function verifyOTP(){
   const ph = document.getElementById('phone-in').value.trim();
   const otp = document.getElementById('otp-in').value.trim();
@@ -988,12 +862,21 @@ async function verifyOTP(){
   const btn = document.getElementById('btn-verify');
   btn.disabled = true; btn.textContent = 'Verifying…'; setLoginMsg('');
   try{
-    const r = await (await fetch('?api=login/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph,otp:otp})})).json();
+    const res = await fetch('?api=login/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph,otp:otp})});
+    const text = await res.text();
+    let r;
+    try {
+        r = JSON.parse(text);
+    } catch(e) {
+        throw new Error("Server returned invalid JSON: " + text.substring(0, 50));
+    }
+    
     if(r.success){ isLoggedIn = true; checkAuth(); showToast('Logged in!'); }
-    else setLoginMsg(r.error); // Display actual error
-  }catch(e){ setLoginMsg('Network error'); }
+    else setLoginMsg(r.error || 'Login failed');
+  }catch(e){ setLoginMsg(e.message || 'Network error'); }
   btn.disabled = false; btn.textContent = 'Verify & Login';
 }
+
 function resetLoginForm(){
   document.getElementById('login-step1').style.display = 'block';
   document.getElementById('login-step2').style.display = 'none';
@@ -1009,26 +892,38 @@ function setLoginMsg(m,ok=false){
   el.textContent = m; el.className = 'form-msg'+(ok?' ok':'');
 }
 
-/* ══ HOME ══ */
 async function loadHome(){
   try{
     const res = await fetch('?api=home');
-    homeData = await res.json();
+    const text = await res.text();
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch(e) {
+        document.getElementById('home-sections').innerHTML = `<div class="error-text">Invalid JSON: <br>${text}</div>`;
+        return;
+    }
     
-    // Check for API error
-    if(homeData.error) {
-      document.getElementById('home-sections').innerHTML = `<div class="error-text">Error: ${homeData.error}</div>`;
+    if(data.error) {
+      document.getElementById('home-sections').innerHTML = `<div class="error-text">API Error: ${data.error}</div>`;
+      return;
+    }
+    
+    if(!data.top10 || data.top10.length === 0) {
+      document.getElementById('home-sections').innerHTML = `<div class="error-text">No content found. (API returned empty data)</div>`;
       return;
     }
 
+    homeData = data;
     renderHero();
     renderSections();
     renderTrending();
-  }catch(e){ console.error(e); }
+  }catch(e){ 
+    document.getElementById('home-sections').innerHTML = `<div class="error-text">Fetch Error: ${e.message}</div>`;
+  }
 }
 
 function renderHero(){
-  if(!homeData || !homeData.top10) return;
   heroItems = homeData.top10.slice(0,5);
   heroIdx = 0;
   buildHeroCard();
@@ -1065,7 +960,6 @@ function heroGo(i){ heroIdx=i; buildHeroCard(); buildHeroDots(); clearInterval(h
 function renderSections(){
   const wrap = document.getElementById('home-sections');
   wrap.innerHTML = '';
-  if(!homeData || !homeData.categories) return;
   for(const [genre, movies] of Object.entries(homeData.categories)){
     let html = `<div class="section"><div class="section-label">${genre}</div><div class="row-scroll">`;
     movies.forEach((m,i) => {
@@ -1080,7 +974,6 @@ function renderSections(){
   }
 }
 
-/* ══ SEARCH ══ */
 function renderTrending(){
   if(!homeData || !homeData.top10) return;
   const all = [...homeData.top10].sort(()=>Math.random()-.5).slice(0,12);
@@ -1128,7 +1021,14 @@ async function doSearch(){
   body.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>Searching…</p></div>`;
   try{
     const res = await fetch('?api=search&q='+encodeURIComponent(q));
-    const data = await res.json();
+    const text = await res.text();
+    let data;
+    try {
+        data = JSON.parse(text);
+    } catch(e) {
+         body.innerHTML = `<div class="error-text">Invalid JSON: <br>${text}</div>`;
+         return;
+    }
     
     if(data.error) {
        body.innerHTML = `<div class="error-text">Error: ${data.error}</div>`;
@@ -1149,7 +1049,6 @@ async function doSearch(){
   }
 }
 
-/* ══ PLAY ROUTER ══ */
 async function playContent(id, name, type, slug){
   if(!isLoggedIn){ showToast('Sign in to watch'); switchTab('account'); return; }
   if(type==='tvshowdetails'||type==='tvshow'){
@@ -1160,9 +1059,7 @@ async function playContent(id, name, type, slug){
     grid.innerHTML = `<div style="grid-column:span 2;padding:40px 0;text-align:center;color:var(--muted);font-size:13px">Loading episodes…</div>`;
     try{
       const eps = await (await fetch(`?api=episodes&slug=${slug}`)).json();
-      
       if(eps.error) { grid.innerHTML = `<div class="error-text" style="grid-column:span 2">${eps.error}</div>`; return; }
-      
       if(!eps.length){ grid.innerHTML=`<div style="grid-column:span 2;padding:40px 0;text-align:center;color:#f87171;font-size:13px">No episodes found.</div>`; return; }
       grid.innerHTML = eps.map(ep =>
         `<div class="ep-card" onclick="startPlayer('${ep.id}','${esc(ep.name)}','episode')">
@@ -1181,7 +1078,6 @@ function closeEpisodes(){
   document.getElementById('nav-home').classList.add('active');
 }
 
-/* ══ PLAYER ══ */
 async function startPlayer(contentId, movieName, type){
   gContentId = contentId; gMovieName = movieName; gContentType = type;
   document.getElementById('player-view').classList.add('open');
@@ -1346,7 +1242,6 @@ function setSpinner(on,txt){ const el=document.getElementById('pl-spinner'); el.
 function setErr(on,msg){ const el=document.getElementById('pl-err'); el.classList.toggle('show',on); if(msg) document.getElementById('pl-err-msg').textContent=msg; }
 function showErr(msg){ setSpinner(false); setErr(true,msg); showCtrls(); }
 
-/* ══ MODAL ══ */
 function openModal(){ document.getElementById('lic-in').value=gLic; document.getElementById('mpd-in').value=gMpd; document.getElementById('stream-modal').classList.add('show'); }
 function closeModal(){ document.getElementById('stream-modal').classList.remove('show'); }
 function copyVal(inputId,btnId){
@@ -1357,10 +1252,8 @@ function copyVal(inputId,btnId){
   });
 }
 
-/* ══ UTILS ══ */
 function esc(s){ return String(s).replace(/'/g,"\\'").replace(/"/g,'&quot;'); }
 
-/* ══ INIT ══ */
 checkAuth();
 loadHome();
 </script>
