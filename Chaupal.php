@@ -1,335 +1,427 @@
-from flask import Flask, jsonify, request
-import requests
-import secrets
-import json
-import os
+<?php
+// ==========================================
+// BACKEND LOGIC (PHP)
+// ==========================================
+session_start();
 
-app = Flask(__name__)
-
-SESSION_FILE = "Chaupal.json"
-SESSION = {
-    "hz": "",
-    "ks": "",
-    "user_id": "",
-    "udid": "",
-    "logged_in": False
+// Initial setup if session not exists
+if (!isset($_SESSION['logged_in'])) {
+    $_SESSION['logged_in'] = false;
+    $_SESSION['hz'] = "";
+    $_SESSION['ks'] = "";
+    $_SESSION['user_id'] = "";
+    $_SESSION['udid'] = "";
 }
 
-def load_session():
-    if os.path.exists(SESSION_FILE):
-        try:
-            with open(SESSION_FILE, 'r') as f:
-                data = json.load(f)
-                SESSION.update(data)
-                print("[*] Loaded session from Chaupal.json")
-        except Exception as e:
-            print(f"[!] Error loading session file: {e}")
+// Constants & URLs
+define('GENERATE_URL', 'https://sms-prod.dish.watcho.com/v1/generate-otp');
+define('VERIFY_URL', 'https://sms-prod.dish.watcho.com/v1/login');
+define('WATCHO_API_KEY', 'xHQ3Gdzbqp57D6Smu1a1fnJwEfo190H5oHTUHy43');
+define('URL_HOME', 'https://chaupalapi.revlet.net/service/api/v1/page/content');
+define('URL_CHAUPAL_SEARCH', 'https://chaupalapi.revlet.net/service/api/v3/get/search/query');
+define('URL_PAGE_CONTENT', 'https://chaupalapi.revlet.net/service/api/v1/page/content');
+define('URL_TOKEN', 'https://chaupalapi.revlet.net/service/api/v1/get/token');
+define('URL_STREAM', 'https://vzy-sso.dish.watcho.com/v1/stream');
 
-def save_session():
-    try:
-        with open(SESSION_FILE, 'w') as f:
-            json.dump(SESSION, f, indent=4)
-        print("[*] Session saved to Chaupal.json")
-    except Exception as e:
-        print(f"[!] Error saving session: {e}")
+// Headers
+$HEADERS_WATCHO = [
+    "Host: sms-prod.dish.watcho.com",
+    "x-api-key: " . WATCHO_API_KEY,
+    "Content-Type: application/json; charset=UTF-8",
+    "Accept-Encoding: gzip",
+    "User-Agent: okhttp/4.12.0"
+];
 
-load_session()
+$HEADERS_CHAUPAL = [
+    "accept: application/json, text/plain, */*",
+    "tenant-code: chaupal",
+    "box-id: 70c8d518-4f65-a369-0645-a2117728e559",
+    "user-agent: Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36",
+    "origin: https://www.chaupal.com",
+    "x-requested-with: mark.via.gp",
+    "sec-fetch-site: cross-site",
+    "sec-fetch-mode: cors",
+    "sec-fetch-dest: empty",
+    "referer: https://www.chaupal.com/",
+    "accept-language: en-IN,en-US;q=0.9,en;q=0.8"
+];
 
-GENERATE_URL = "https://sms-prod.dish.watcho.com/v1/generate-otp"
-VERIFY_URL   = "https://sms-prod.dish.watcho.com/v1/login"
-WATCHO_API_KEY = "xHQ3Gdzbqp57D6Smu1a1fnJwEfo190H5oHTUHy43"
+$HEADERS_STREAM = [
+    "host: vzy-sso.dish.watcho.com",
+    "accept: application/json, text/plain, */*",
+    "user-agent: Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36",
+    "origin: https://www.vzy.one",
+    "x-requested-with: mark.via.gp",
+    "referer: https://www.vzy.one/",
+    "accept-language: en-IN,en-US;q=0.9,en;q=0.8"
+];
 
-HEADERS_WATCHO = {
-    "Host": "sms-prod.dish.watcho.com",
-    "x-api-key": WATCHO_API_KEY,
-    "Content-Type": "application/json; charset=UTF-8",
-    "Accept-Encoding": "gzip",
-    "User-Agent": "okhttp/4.12.0",
-}
-
-URL_HOME = "https://chaupalapi.revlet.net/service/api/v1/page/content"
-URL_CHAUPAL_SEARCH = "https://chaupalapi.revlet.net/service/api/v3/get/search/query"
-URL_PAGE_CONTENT = "https://chaupalapi.revlet.net/service/api/v1/page/content"
-URL_TOKEN = "https://chaupalapi.revlet.net/service/api/v1/get/token"
-
-HEADERS_CHAUPAL = {
-    "accept": "application/json, text/plain, */*",
-    "tenant-code": "chaupal",
-    "box-id": "70c8d518-4f65-a369-0645-a2117728e559",
-    "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36",
-    "origin": "https://www.chaupal.com",
-    "x-requested-with": "mark.via.gp",
-    "sec-fetch-site": "cross-site",
-    "sec-fetch-mode": "cors",
-    "sec-fetch-dest": "empty",
-    "referer": "https://www.chaupal.com/",
-    "accept-language": "en-IN,en-US;q=0.9,en;q=0.8"
-}
-
-def refresh_chaupal_session():
-    url = "https://chaupalapi.revlet.net/service/api/v1/get/token?tenant_code=chaupal&box_id=70c8d518-4f65-a369-0645-a2117728e559&product=chaupal&device_id=61&display_lang_code=ENG&device_sub_type=Chrome,148.0.0.0,Linux&timezone=Asia/Calcutta"
-    req_headers = HEADERS_CHAUPAL.copy()
-    if "session-id" in req_headers:
-        del req_headers["session-id"]
-    try:
-        resp = requests.get(url, headers=req_headers, timeout=10)
-        if resp.status_code == 200:
-            data = resp.json()
-            new_session = data.get("response", {}).get("sessionId")
-            if new_session:
-                HEADERS_CHAUPAL["session-id"] = new_session
-                print(f"[*] Successfully fetched new Session ID: {new_session}")
-                return True
-        print(f"[!] Token API Error: {resp.status_code} - {resp.text}")
-    except Exception as e:
-        print(f"[!] Exception fetching token: {e}")
-    return False
-
-def get_chaupal_data(url, params=None):
-    if "session-id" not in HEADERS_CHAUPAL:
-        refresh_chaupal_session()
-    resp = requests.get(url, params=params, headers=HEADERS_CHAUPAL, timeout=15)
-    if resp.status_code in [401, 403]:
-        if refresh_chaupal_session():
-            resp = requests.get(url, params=params, headers=HEADERS_CHAUPAL, timeout=15)
-    resp.raise_for_status()
-    return resp.json()
-
-refresh_chaupal_session()
-
-URL_STREAM = "https://vzy-sso.dish.watcho.com/v1/stream"
-
-HEADERS_STREAM = {
-    "host": "vzy-sso.dish.watcho.com",
-    "accept": "application/json, text/plain, */*",
-    "user-agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/148.0.0.0 Mobile Safari/537.36",
-    "origin": "https://www.vzy.one",
-    "x-requested-with": "mark.via.gp",
-    "referer": "https://www.vzy.one/",
-    "accept-language": "en-IN,en-US;q=0.9,en;q=0.8"
-}
-
-def fix_image_url(img_url):
-    if not img_url: return "https://via.placeholder.com/300x450?text=No+Image"
-    if img_url.startswith("http"): return img_url
-    base_url = "https://d229kpbsb5jevy.cloudfront.net/chaupal/500/750/content/common/"
-    if "," in img_url:
-        parts = img_url.split(",")
-        img_url = f"{parts[0]}/{parts[1]}"
-    return base_url + img_url
-
-def get_slug(path):
-    if not path: return ""
-    return path.split("/")[-1]
-
-def fetch_home_movies():
-    try:
-        data = get_chaupal_data(URL_HOME, params={"path": "home", "count": 24})
-        panes = data.get('response', {}).get('data', [])
-        all_movies = []
-        seen_ids = set()
-        for pane in panes:
-            if pane.get('contentCode') == 'banner-sections':
-                items = pane.get('section', {}).get('sectionData', {}).get('data', [])
-                for item in items:
-                    attrs = item.get('target', {}).get('pageAttributes', {})
-                    content_id = attrs.get('contentId')
-                    if not content_id or content_id in seen_ids: continue
-                    seen_ids.add(content_id)
-                    all_movies.append({
-                        "id": content_id,
-                        "name": item.get('display', {}).get('title', 'Unknown'),
-                        "image": fix_image_url(item.get('display', {}).get('imageUrl', '')),
-                        "genres": [g.strip().title() for g in attrs.get('genre', 'Drama').split(',')],
-                        "type": attrs.get('contentType', 'movie'),
-                        "slug": get_slug(attrs.get('detailPagePath', ''))
-                    })
-        top10 = all_movies[:10]
-        categories = {}
-        for movie in all_movies[10:]:
-            for genre in movie['genres']:
-                if genre not in categories: categories[genre] = []
-                categories[genre].append(movie)
-        return {"top10": top10, "categories": {k: v for k, v in categories.items() if len(v) >= 3}}
-    except Exception as e:
-        print(f"Home API Error: {e}")
-        return {"top10": [], "categories": {}}
-
-def fetch_search_movies(query):
-    params = {"query": query, "page_size": 24, "bucket": "all", "sort_criteria": "releaseDate:desc"}
-    try:
-        data = get_chaupal_data(URL_CHAUPAL_SEARCH, params=params)
-        results = data.get('response', {}).get('searchResults', {}).get('data', [])
-        formatted_results = []
-        for item in results:
-            try:
-                attrs = item['target']['pageAttributes']
-                formatted_results.append({
-                    "id": attrs['contentId'],
-                    "name": item['display']['title'],
-                    "image": fix_image_url(item['display'].get('imageUrl', '')),
-                    "type": attrs.get('contentType', 'movie'),
-                    "slug": get_slug(attrs.get('detailPagePath', ''))
-                })
-            except KeyError: continue
-        return formatted_results
-    except Exception as e:
-        print(f"Search API Error: {e}")
-        return []
-
-@app.route('/')
-def home(): return HTML_TEMPLATE
-
-@app.route('/api/home')
-def api_home(): return jsonify(fetch_home_movies())
-
-@app.route('/api/search')
-def api_search():
-    q = request.args.get('q', '')
-    return jsonify(fetch_search_movies(q) if q else [])
-
-@app.route('/api/episodes/<slug>')
-def api_episodes(slug):
-    params = {"path": f"tvshow/{slug}", "count": 24}
-    try:
-        data = get_chaupal_data(URL_PAGE_CONTENT, params=params)
-        panes = data.get('response', {}).get('data', [])
-        episodes = []
-        for pane in panes:
-            if pane.get('paneType') == 'section' and pane.get('contentCode', '').startswith('season_'):
-                season_name = pane.get('section', {}).get('sectionInfo', {}).get('name', 'Season')
-                items = pane.get('section', {}).get('sectionData', {}).get('data', [])
-                for item in items:
-                    attrs = item.get('target', {}).get('pageAttributes', {})
-                    cid = attrs.get('contentId')
-                    if not cid: continue
-                    ep_title = item.get('display', {}).get('title', 'Unknown')
-                    ep_seq = str(attrs.get('episodeSeqNo', '0'))
-                    season_seq = str(attrs.get('seasonSeqNo', '0'))
-                    episodes.append({
-                        "id": cid,
-                        "name": f"{season_name} - Ep {ep_seq}: {ep_title}",
-                        "season_num": int(season_seq) if season_seq.isdigit() else 0,
-                        "ep_num": int(ep_seq) if ep_seq.isdigit() else 0,
-                        "image": fix_image_url(item.get('display', {}).get('imageUrl', ''))
-                    })
-        episodes.sort(key=lambda x: (x['season_num'], x['ep_num']))
-        return jsonify(episodes)
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
-
-@app.route('/api/login/status')
-def login_status():
-    return jsonify({"logged_in": SESSION["logged_in"], "user_id": SESSION["user_id"]})
-
-@app.route('/api/login/send-otp', methods=['POST'])
-def send_otp():
-    data = request.json
-    phone = data.get('phone')
-    city = data.get('city', 'Ludhiana')
-    if not phone or len(phone) != 10:
-        return jsonify({"error": "Invalid phone number"}), 400
-    device_id = "Android_" + secrets.token_hex(16)
-    payload = {
-        "City": city, "DeviceID": device_id, "Source": "Android",
-        "countryCode": 91, "phoneNumber": phone
+// Helper function for cURL requests
+function makeRequest($url, $method = 'GET', $headers = [], $payload = null) {
+    $ch = curl_init();
+    curl_setopt($ch, CURLOPT_URL, $url);
+    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+    curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+    curl_setopt($ch, CURLOPT_TIMEOUT, 15);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+    
+    if ($method === 'POST') {
+        curl_setopt($ch, CURLOPT_POST, true);
+        if ($payload) {
+            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($payload));
+        }
     }
-    try:
-        r = requests.post(GENERATE_URL, headers=HEADERS_WATCHO, json=payload, timeout=15)
-        if r.status_code == 200:
-            SESSION["udid"] = device_id
-            save_session()
-            return jsonify({"success": True, "message": "OTP Sent"})
-        else:
-            return jsonify({"error": f"Failed to send OTP. Code: {r.status_code}"}), 400
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+    
+    return ['code' => $httpCode, 'body' => json_decode($response, true), 'raw' => $response];
+}
 
-@app.route('/api/login/verify-otp', methods=['POST'])
-def verify_otp():
-    data = request.json
-    phone = data.get('phone')
-    otp = data.get('otp')
-    device_id = SESSION.get("udid")
-    if not device_id:
-        return jsonify({"error": "Please request OTP first"}), 400
-    payload = {
-        "City": "Ludhiana", "Source": "Android", "apiVersion": "11.2.0.1",
-        "ClientTag": "KSPAND-1.0.3(100)", "countryCode": 91, "otp": otp,
-        "partnerId": "5093", "phoneNumber": phone, "udid": device_id
+// Session Refresh for Chaupal
+function refresh_chaupal_session() {
+    global $HEADERS_CHAUPAL;
+    $url = URL_TOKEN . "?tenant_code=chaupal&box_id=70c8d518-4f65-a369-0645-a2117728e559&product=chaupal&device_id=61&display_lang_code=ENG&device_sub_type=Chrome,148.0.0.0,Linux&timezone=Asia/Calcutta";
+    
+    // Remove old session-id if exists
+    $req_headers = array_filter($HEADERS_CHAUPAL, function($h) {
+        return strpos($h, 'session-id:') !== 0;
+    });
+    
+    $res = makeRequest($url, 'GET', array_values($req_headers));
+    if ($res['code'] == 200 && isset($res['body']['response']['sessionId'])) {
+        $new_session = $res['body']['response']['sessionId'];
+        $HEADERS_CHAUPAL[] = "session-id: " . $new_session;
+        return true;
     }
-    try:
-        r = requests.post(VERIFY_URL, headers=HEADERS_WATCHO, json=payload, timeout=15)
-        resp = r.json()
-        if resp.get('hzStatus') == 200:
-            inner = resp.get('data', {})
-            SESSION["hz"] = inner.get("hz", "")
-            SESSION["ks"] = inner.get("result", {}).get("loginSession", {}).get("ks", "")
-            SESSION["user_id"] = inner.get("result", {}).get("user", {}).get("username", phone)
-            SESSION["logged_in"] = True
-            save_session()
-            return jsonify({"success": True, "message": "Logged in successfully"})
-        else:
-            return jsonify({"error": "Invalid OTP or login failed"}), 400
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    return false;
+}
 
-@app.route('/api/logout', methods=['POST'])
-def logout_api():
-    SESSION["hz"] = ""
-    SESSION["ks"] = ""
-    SESSION["user_id"] = ""
-    SESSION["udid"] = ""
-    SESSION["logged_in"] = False
-    if os.path.exists(SESSION_FILE):
-        os.remove(SESSION_FILE)
-    return jsonify({"success": True})
-
-@app.route('/api/stream')
-def api_stream():
-    if not SESSION["logged_in"]:
-        return jsonify({"error": "Not logged in. Please login first."}), 401
-    content_id = request.args.get('id')
-    content_type = request.args.get('type', 'movie')
-    pid = f"episode_{content_id}" if 'episode' in content_type or 'tvshow' in content_type else f"movie_{content_id}"
-    params = {
-        "userId": SESSION["user_id"],
-        "pid": pid,
-        "contentPartner": "chaupal",
-        "scheme": "widevine",
-        "deviceType": "web",
-        "deviceId": "123445",
-        "isDrm": "true",
-        "entitlementId": "",
-        "isLinear": "false",
-        "refrenceId": "chaupal18"
+// Get Chaupal Data with auto retry
+function get_chaupal_data($url, $params = []) {
+    global $HEADERS_CHAUPAL;
+    
+    $has_session = false;
+    foreach ($HEADERS_CHAUPAL as $h) {
+        if (strpos($h, 'session-id:') === 0) $has_session = true;
     }
-    headers = HEADERS_STREAM.copy()
-    headers["authorization"] = SESSION["hz"]
-    try:
-        resp = requests.get(URL_STREAM, params=params, headers=headers, timeout=15)
-        resp.raise_for_status()
-        data = resp.json()
-        license_key = data.get("streams", {}).get("keys", {}).get("licenseKey", "Not Found")
-        raw_mpd = data.get("streams", {}).get("streamData", {}).get("stream_url", "")
-        clean_mpd = "Not Found"
-        if raw_mpd:
-            base_mpd = raw_mpd.split("?")[0]
-            parts = base_mpd.split("/")
-            filename = parts[-1]
-            if "master" in filename: parts[-1] = "master.mpd"
-            elif "manifest" in filename: parts[-1] = "manifest.mpd"
-            clean_mpd = "/".join(parts)
-        return jsonify({"license_url": license_key, "mpd_url": clean_mpd})
-    except requests.exceptions.HTTPError as e:
-        if e.response.status_code == 401:
-            return jsonify({"error": "Token Expired / Unauthorized. Please logout and login again."}), 401
-        return jsonify({"error": str(e)}), 500
-    except Exception as e:
-        return jsonify({"error": str(e)}), 500
+    
+    if (!$has_session) refresh_chaupal_session();
+    
+    $full_url = $url . '?' . http_build_query($params);
+    $res = makeRequest($full_url, 'GET', $HEADERS_CHAUPAL);
+    
+    if (in_array($res['code'], [401, 403])) {
+        if (refresh_chaupal_session()) {
+            $res = makeRequest($full_url, 'GET', $HEADERS_CHAUPAL);
+        }
+    }
+    return $res['body'];
+}
 
+// Utility functions
+function fix_image_url($img_url) {
+    if (!$img_url) return "https://via.placeholder.com/300x450?text=No+Image";
+    if (strpos($img_url, 'http') === 0) return $img_url;
+    $base_url = "https://d229kpbsb5jevy.cloudfront.net/chaupal/500/750/content/common/";
+    if (strpos($img_url, ',') !== false) {
+        $parts = explode(',', $img_url);
+        $img_url = $parts[0] . '/' . $parts[1];
+    }
+    return $base_url . $img_url;
+}
 
-HTML_TEMPLATE = r"""<!DOCTYPE html>
+function get_slug($path) {
+    if (!$path) return "";
+    $parts = explode('/', $path);
+    return end($parts);
+}
+
+// Data Fetchers
+function fetch_home_movies() {
+    $data = get_chaupal_data(URL_HOME, ["path" => "home", "count" => 24]);
+    $panes = $data['response']['data'] ?? [];
+    $all_movies = [];
+    $seen_ids = [];
+    
+    foreach ($panes as $pane) {
+        if (($pane['contentCode'] ?? '') === 'banner-sections') {
+            $items = $pane['section']['sectionData']['data'] ?? [];
+            foreach ($items as $item) {
+                $attrs = $item['target']['pageAttributes'] ?? [];
+                $content_id = $attrs['contentId'] ?? null;
+                if (!$content_id || in_array($content_id, $seen_ids)) continue;
+                $seen_ids[] = $content_id;
+                
+                $genres_arr = isset($attrs['genre']) ? explode(',', $attrs['genre']) : ['Drama'];
+                $genres = array_map(function($g) { return ucwords(trim($g)); }, $genres_arr);
+                
+                $all_movies[] = [
+                    "id" => $content_id,
+                    "name" => $item['display']['title'] ?? 'Unknown',
+                    "image" => fix_image_url($item['display']['imageUrl'] ?? ''),
+                    "genres" => $genres,
+                    "type" => $attrs['contentType'] ?? 'movie',
+                    "slug" => get_slug($attrs['detailPagePath'] ?? '')
+                ];
+            }
+        }
+    }
+    
+    $top10 = array_slice($all_movies, 0, 10);
+    $categories = [];
+    $rest = array_slice($all_movies, 10);
+    
+    foreach ($rest as $movie) {
+        foreach ($movie['genres'] as $genre) {
+            if (!isset($categories[$genre])) $categories[$genre] = [];
+            $categories[$genre][] = $movie;
+        }
+    }
+    
+    // Filter categories with >= 3 items
+    $categories = array_filter($categories, function($v) { return count($v) >= 3; });
+    
+    return ["top10" => $top10, "categories" => $categories];
+}
+
+function fetch_search_movies($query) {
+    $params = ["query" => $query, "page_size" => 24, "bucket" => "all", "sort_criteria" => "releaseDate:desc"];
+    $data = get_chaupal_data(URL_CHAUPAL_SEARCH, $params);
+    $results = $data['response']['searchResults']['data'] ?? [];
+    $formatted = [];
+    
+    foreach ($results as $item) {
+        $attrs = $item['target']['pageAttributes'] ?? [];
+        if (!isset($attrs['contentId'])) continue;
+        
+        $formatted[] = [
+            "id" => $attrs['contentId'],
+            "name" => $item['display']['title'] ?? 'Unknown',
+            "image" => fix_image_url($item['display']['imageUrl'] ?? ''),
+            "type" => $attrs['contentType'] ?? 'movie',
+            "slug" => get_slug($attrs['detailPagePath'] ?? '')
+        ];
+    }
+    return $formatted;
+}
+
+function fetch_episodes($slug) {
+    $params = ["path" => "tvshow/{$slug}", "count" => 24];
+    $data = get_chaupal_data(URL_PAGE_CONTENT, $params);
+    $panes = $data['response']['data'] ?? [];
+    $episodes = [];
+    
+    foreach ($panes as $pane) {
+        if (($pane['paneType'] ?? '') === 'section' && strpos($pane['contentCode'] ?? '', 'season_') === 0) {
+            $season_name = $pane['section']['sectionInfo']['name'] ?? 'Season';
+            $items = $pane['section']['sectionData']['data'] ?? [];
+            
+            foreach ($items as $item) {
+                $attrs = $item['target']['pageAttributes'] ?? [];
+                $cid = $attrs['contentId'] ?? null;
+                if (!$cid) continue;
+                
+                $ep_title = $item['display']['title'] ?? 'Unknown';
+                $ep_seq = (string)($attrs['episodeSeqNo'] ?? '0');
+                $season_seq = (string)($attrs['seasonSeqNo'] ?? '0');
+                
+                $episodes[] = [
+                    "id" => $cid,
+                    "name" => "{$season_name} - Ep {$ep_seq}: {$ep_title}",
+                    "season_num" => is_numeric($season_seq) ? (int)$season_seq : 0,
+                    "ep_num" => is_numeric($ep_seq) ? (int)$ep_seq : 0,
+                    "image" => fix_image_url($item['display']['imageUrl'] ?? '')
+                ];
+            }
+        }
+    }
+    
+    usort($episodes, function($a, $b) {
+        if ($a['season_num'] === $b['season_num']) {
+            return $a['ep_num'] - $b['ep_num'];
+        }
+        return $a['season_num'] - $b['season_num'];
+    });
+    
+    return $episodes;
+}
+
+// ==========================================
+// API ROUTER
+// ==========================================
+$api = $_GET['api'] ?? '';
+
+if ($api) {
+    header('Content-Type: application/json');
+    
+    if ($api === 'home') {
+        echo json_encode(fetch_home_movies());
+        exit;
+    }
+    
+    if ($api === 'search') {
+        $q = $_GET['q'] ?? '';
+        echo json_encode($q ? fetch_search_movies($q) : []);
+        exit;
+    }
+    
+    if ($api === 'episodes') {
+        $slug = $_GET['slug'] ?? '';
+        echo json_encode(fetch_episodes($slug));
+        exit;
+    }
+    
+    if ($api === 'login/status') {
+        echo json_encode(["logged_in" => $_SESSION['logged_in'], "user_id" => $_SESSION['user_id']]);
+        exit;
+    }
+    
+    if ($api === 'login/send-otp' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $data = json_decode(file_get_contents('php://input'), true);
+        $phone = $data['phone'] ?? '';
+        
+        if (strlen($phone) !== 10) {
+            echo json_encode(["error" => "Invalid phone number"]);
+            exit;
+        }
+        
+        $device_id = "Android_" . bin2hex(random_bytes(16));
+        $payload = [
+            "City" => "Ludhiana",
+            "DeviceID" => $device_id,
+            "Source" => "Android",
+            "countryCode" => 91,
+            "phoneNumber" => $phone
+        ];
+        
+        global $HEADERS_WATCHO;
+        $res = makeRequest(GENERATE_URL, 'POST', $HEADERS_WATCHO, $payload);
+        
+        if ($res['code'] == 200) {
+            $_SESSION['udid'] = $device_id;
+            echo json_encode(["success" => true, "message" => "OTP Sent"]);
+        } else {
+            echo json_encode(["error" => "Failed to send OTP. Code: " . $res['code']]);
+        }
+        exit;
+    }
+    
+    if ($api === 'login/verify-otp' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        $data = json_decode(file_get_contents('php://input'), true);
+        $phone = $data['phone'] ?? '';
+        $otp = $data['otp'] ?? '';
+        $device_id = $_SESSION['udid'] ?? '';
+        
+        if (!$device_id) {
+            echo json_encode(["error" => "Please request OTP first"]);
+            exit;
+        }
+        
+        $payload = [
+            "City" => "Ludhiana",
+            "Source" => "Android",
+            "apiVersion" => "11.2.0.1",
+            "ClientTag" => "KSPAND-1.0.3(100)",
+            "countryCode" => 91,
+            "otp" => $otp,
+            "partnerId" => "5093",
+            "phoneNumber" => $phone,
+            "udid" => $device_id
+        ];
+        
+        global $HEADERS_WATCHO;
+        $res = makeRequest(VERIFY_URL, 'POST', $HEADERS_WATCHO, $payload);
+        
+        if ($res['code'] == 200 && isset($res['body']['hzStatus']) && $res['body']['hzStatus'] == 200) {
+            $inner = $res['body']['data'] ?? [];
+            $_SESSION['hz'] = $inner['hz'] ?? "";
+            $_SESSION['ks'] = $inner['result']['loginSession']['ks'] ?? "";
+            $_SESSION['user_id'] = $inner['result']['user']['username'] ?? $phone;
+            $_SESSION['logged_in'] = true;
+            echo json_encode(["success" => true, "message" => "Logged in successfully"]);
+        } else {
+            echo json_encode(["error" => "Invalid OTP or login failed"]);
+        }
+        exit;
+    }
+    
+    if ($api === 'logout' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+        session_destroy();
+        echo json_encode(["success" => true]);
+        exit;
+    }
+    
+    if ($api === 'stream') {
+        if (!$_SESSION['logged_in']) {
+            echo json_encode(["error" => "Not logged in. Please login first."]);
+            exit;
+        }
+        
+        $content_id = $_GET['id'] ?? '';
+        $content_type = $_GET['type'] ?? 'movie';
+        
+        $pid = (strpos($content_type, 'episode') !== false || strpos($content_type, 'tvshow') !== false) ? "episode_{$content_id}" : "movie_{$content_id}";
+        
+        $params = [
+            "userId" => $_SESSION['user_id'],
+            "pid" => $pid,
+            "contentPartner" => "chaupal",
+            "scheme" => "widevine",
+            "deviceType" => "web",
+            "deviceId" => "123445",
+            "isDrm" => "true",
+            "entitlementId" => "",
+            "isLinear" => "false",
+            "refrenceId" => "chaupal18"
+        ];
+        
+        global $HEADERS_STREAM;
+        $req_headers = $HEADERS_STREAM;
+        $req_headers[] = "authorization: " . $_SESSION['hz'];
+        
+        $url = URL_STREAM . '?' . http_build_query($params);
+        $res = makeRequest($url, 'GET', $req_headers);
+        
+        if ($res['code'] == 401) {
+            echo json_encode(["error" => "Token Expired / Unauthorized. Please logout and login again."]);
+            exit;
+        }
+        
+        if ($res['code'] == 200) {
+            $license_key = $res['body']['streams']['keys']['licenseKey'] ?? "Not Found";
+            $raw_mpd = $res['body']['streams']['streamData']['stream_url'] ?? "";
+            $clean_mpd = "Not Found";
+            
+            if ($raw_mpd) {
+                $base_mpd = explode('?', $raw_mpd)[0];
+                $parts = explode('/', $base_mpd);
+                $filename = end($parts);
+                
+                if (strpos($filename, 'master') !== false) {
+                    $parts[count($parts)-1] = 'master.mpd';
+                } elseif (strpos($filename, 'manifest') !== false) {
+                    $parts[count($parts)-1] = 'manifest.mpd';
+                }
+                $clean_mpd = implode('/', $parts);
+            }
+            echo json_encode(["license_url" => $license_key, "mpd_url" => $clean_mpd]);
+        } else {
+            echo json_encode(["error" => "Failed to fetch stream data"]);
+        }
+        exit;
+    }
+    
+    echo json_encode(["error" => "Invalid API endpoint"]);
+    exit;
+}
+
+// ==========================================
+// FRONTEND LOGIC (HTML/CSS/JS)
+// ==========================================
+?>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -449,42 +541,10 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
   text-overflow:ellipsis;font-weight:500
 }
 
-/* ========== SEARCH RESULTS – Fixed for both columns ========== */
-.filter-row {
-  display: flex;
-  gap: 10px;
-  margin-bottom: 16px;
-  padding-bottom: 4px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  width: 100%;
-}
-.filter-row::-webkit-scrollbar { display: none; }
-.filter-btn {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  background: #2c2c2e;
-  border: 1px solid #3a3a3c;
-  border-radius: 6px;
-  padding: 8px 12px;
-  font-size: 13px;
-  color: #fff;
-  white-space: nowrap;
-  cursor: pointer;
-  min-width: 80px;
-  flex-shrink: 0;
-}
-.filter-btn svg {
-  width: 14px;
-  height: 14px;
-  fill: currentColor;
-}
-
+/* ========== SEARCH RESULTS ========== */
 .search-grid{
   display:grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)); /* YEH LINE FIX KAREGI DONO COLUMNS KO */
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap:16px 12px;
   padding-bottom: 20px;
   width: 100%;
@@ -494,12 +554,12 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
   position:relative;
   display: flex;
   flex-direction: column;
-  min-width: 0; /* IMPORTANT: Overflow rokne ke liye */
+  min-width: 0;
   width: 100%;
 }
 .s-card-img{
   width:100%;
-  aspect-ratio: 16 / 9; /* Landscape ratio same as screenshot */
+  aspect-ratio: 16 / 9;
   object-fit:cover;
   border-radius:6px;
   display:block;
@@ -516,18 +576,6 @@ body{padding-bottom:calc(var(--nav-h) + env(safe-area-inset-bottom))}
   font-weight: 500;
   line-height:1.3;
   width: 100%;
-}
-.s-card-badge {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  background: #facc15; /* Yellow badge */
-  color: #000;
-  font-size: 10px;
-  font-weight: 700;
-  padding: 2px 6px;
-  border-radius: 3px;
-  text-transform: capitalize;
 }
 
 /* ── EPISODES VIEW ── */
@@ -871,7 +919,7 @@ function switchTab(tab){
 /* ══ AUTH UI ══ */
 async function checkAuth(){
   try{
-    const d = await (await fetch('/api/login/status')).json();
+    const d = await (await fetch('?api=login/status')).json();
     isLoggedIn = d.logged_in;
     updateAuthUI(d.user_id);
   }catch(e){}
@@ -899,7 +947,7 @@ async function sendOTP(){
   const btn = document.getElementById('btn-otp');
   btn.disabled = true; btn.textContent = 'Sending…'; setLoginMsg('');
   try{
-    const r = await (await fetch('/api/login/send-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph})})).json();
+    const r = await (await fetch('?api=login/send-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph})})).json();
     if(r.success){
       document.getElementById('login-step1').style.display = 'none';
       document.getElementById('login-step2').style.display = 'block';
@@ -915,7 +963,7 @@ async function verifyOTP(){
   const btn = document.getElementById('btn-verify');
   btn.disabled = true; btn.textContent = 'Verifying…'; setLoginMsg('');
   try{
-    const r = await (await fetch('/api/login/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph,otp})})).json();
+    const r = await (await fetch('?api=login/verify-otp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({phone:ph,otp:otp})})).json();
     if(r.success){ isLoggedIn = true; checkAuth(); showToast('Logged in!'); }
     else setLoginMsg(r.error);
   }catch(e){ setLoginMsg('Network error'); }
@@ -928,7 +976,7 @@ function resetLoginForm(){
   setLoginMsg('');
 }
 async function doLogout(){
-  await fetch('/api/logout',{method:'POST'});
+  await fetch('?api=logout',{method:'POST'});
   location.reload();
 }
 function setLoginMsg(m,ok=false){
@@ -939,7 +987,7 @@ function setLoginMsg(m,ok=false){
 /* ══ HOME ══ */
 async function loadHome(){
   try{
-    homeData = await (await fetch('/api/home')).json();
+    homeData = await (await fetch('?api=home')).json();
     renderHero();
     renderSections();
     renderTrending();
@@ -947,6 +995,7 @@ async function loadHome(){
 }
 
 function renderHero(){
+  if(!homeData || !homeData.top10) return;
   heroItems = homeData.top10.slice(0,5);
   heroIdx = 0;
   buildHeroCard();
@@ -983,6 +1032,7 @@ function heroGo(i){ heroIdx=i; buildHeroCard(); buildHeroDots(); clearInterval(h
 function renderSections(){
   const wrap = document.getElementById('home-sections');
   wrap.innerHTML = '';
+  if(!homeData || !homeData.categories) return;
   for(const [genre, movies] of Object.entries(homeData.categories)){
     let html = `<div class="section"><div class="section-label">${genre}</div><div class="row-scroll">`;
     movies.forEach((m,i) => {
@@ -999,7 +1049,7 @@ function renderSections(){
 
 /* ══ SEARCH ══ */
 function renderTrending(){
-  if(!homeData) return;
+  if(!homeData || !homeData.top10) return;
   const all = [...homeData.top10].sort(()=>Math.random()-.5).slice(0,12);
   document.getElementById('search-body').innerHTML =
     `<div class="results-header">Trending</div>
@@ -1014,9 +1064,7 @@ function trendingCard(m){
 }
 
 function searchCard(m){
-  const isRent = m.type === 'rent' || m.name.includes('Jigree'); 
   return `<div class="s-card" onclick="playContent('${esc(m.id)}','${esc(m.name)}','${m.type}','${esc(m.slug)}')">
-    ${isRent ? `<div class="s-card-badge">Rent</div>` : ''}
     <img class="s-card-img" src="${m.image}" referrerpolicy="no-referrer" loading="lazy">
     <div class="s-card-title">${m.name}</div>
   </div>`;
@@ -1046,7 +1094,7 @@ async function doSearch(){
   const body = document.getElementById('search-body');
   body.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>Searching…</p></div>`;
   try{
-    const data = await (await fetch('/api/search?q='+encodeURIComponent(q))).json();
+    const data = await (await fetch('?api=search&q='+encodeURIComponent(q))).json();
     if(!data.length){
       body.innerHTML = `<div class="empty-state"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg><p>No results for ‘${q}’</p></div>`;
       return;
@@ -1054,13 +1102,6 @@ async function doSearch(){
     
     body.innerHTML = `
       <div class="results-header" style="margin-bottom:12px; font-size:15px; color:#aeaeb2;">${data.length} Results for '${q}'</div>
-      
-      <div class="filter-row">
-        <div class="filter-btn">All <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></div>
-        <div class="filter-btn" style="min-width:auto; padding:8px 10px;"><svg viewBox="0 0 24 24"><path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z"/></svg></div>
-        <div class="filter-btn">অ All <svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5z"/></svg></div>
-      </div>
-
       <div class="search-grid">${data.map(m => searchCard(m)).join('')}</div>
     `;
   }catch(e){
@@ -1078,7 +1119,7 @@ async function playContent(id, name, type, slug){
     const grid = document.getElementById('ep-grid');
     grid.innerHTML = `<div style="grid-column:span 2;padding:40px 0;text-align:center;color:var(--muted);font-size:13px">Loading episodes…</div>`;
     try{
-      const eps = await (await fetch(`/api/episodes/${slug}`)).json();
+      const eps = await (await fetch(`?api=episodes&slug=${slug}`)).json();
       if(!eps.length||eps.error){ grid.innerHTML=`<div style="grid-column:span 2;padding:40px 0;text-align:center;color:#f87171;font-size:13px">No episodes found.</div>`; return; }
       grid.innerHTML = eps.map(ep =>
         `<div class="ep-card" onclick="startPlayer('${ep.id}','${esc(ep.name)}','episode')">
@@ -1109,7 +1150,7 @@ async function startPlayer(contentId, movieName, type){
   showCtrls();
   if(shakaPlayer){ await shakaPlayer.destroy(); shakaPlayer=null; }
   try{
-    const data = await (await fetch(`/api/stream?id=${contentId}&type=${type}`)).json();
+    const data = await (await fetch(`?api=stream&id=${contentId}&type=${type}`)).json();
     if(data.error){
       showErr(data.error);
       if(data.error.includes('Not logged in')||data.error.includes('Unauthorized')){ isLoggedIn=false; updateAuthUI(); }
@@ -1281,8 +1322,4 @@ checkAuth();
 loadHome();
 </script>
 </body>
-</html>"""
-
-if __name__ == '__main__':
-    print("Server: http://127.0.0.1:5000")
-    app.run(debug=True, port=5000)
+</html>
