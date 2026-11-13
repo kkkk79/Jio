@@ -15,3 +15,10 @@ https://zee5vod.akamaized.net/drm1/elemental/dash/MOVIES/V2PRIME/MULTI_AUDIO/4K/
 #KODIPROP:inputstream.adaptive.license_type=org.w3.clearkey
 #KODIPROP:inputstream.adaptive.license_key=33ab292d23974e20b18814dd19b821ef:fe90e1df4bc30320da01c0cef67e1688
 https://zee5vod.akamaized.net/drm1/elemental/dash/MOVIES/V2PRIME/4K/DDPLUS/PREMIUM_BITRATE/KISI_KA_BHAI_KISI_KI_JAAN/KISI_KA_BHAI_KISI_KI_JAAN_4K_22062023_hi_b5009c20b68ba646a4e5ca97ccb12929/manifest-connected-4k.mpd
+
+
+#EXTINF:-1 tvg-name="JAN NETA 4K" group-title="Movies",JAN NETA 4K 2
+#KODIPROP:inputstream.adaptive.manifest_type=mpd
+#KODIPROP:inputstream.adaptive.license_type=com.widevine.alpha
+#KODIPROP:inputstream.adaptive.license_key=http://192.168.1.4:8080/license
+https://zee5vod.akamaized.net/drm1/inhousetranscoder/dash/MOVIES/V2PRIME/4K/SUPER_PREMIUM/DDPLUS/JAN_NETA/JAN_NETA_4K_16092026_hi_253f34890e210eb4634e9885a0e9fd53/manifest-connected-4k.mpd
